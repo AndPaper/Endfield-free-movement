@@ -95,7 +95,7 @@ g++ -std=c++17 -O2 -shared -static -o newdbg60.dll \
 
 ## 7. 其它文档 / 历史版本
 
-- 逐版本改动、原因与实测数据：[VERSIONS.md](VERSIONS.md)（newdbg26 → newdbg60，含已失败方案与踩坑）。
+- 逐版本改动、原因与实测数据：[VERSIONS.md](VERSIONS.md)（全版本 newdbg → newdbg60 的编年史 §5，含已失败方案与踩坑）。
 - 已知限制：[KNOWN_ISSUES.md](KNOWN_ISSUES.md)。
 - 后续改进计划：[NEXT_PLAN.md](NEXT_PLAN.md)。
 - 所有历史构建：[releases/README.md](releases/README.md)。
