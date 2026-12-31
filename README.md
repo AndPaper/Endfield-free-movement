@@ -35,7 +35,7 @@
 
 - **自由移动**：角色位置可以在三维空间内自由移动；垂直方向可上升、下降、停在任意高度。
 - **可无视障碍物**：移动过程中不被场景障碍物阻挡，可以在任意高度、任意位置自由通行。
-- 所有版本都遵循同一套按键：
+- 当前版本（newdbg60）的按键：
   - `0` 切换 自由移动 开 / 关
   - `空格` 上升
   - `Ctrl`（左 / 右均可）下降；与空格同时按住时下降优先
@@ -44,7 +44,7 @@
   - 松开所有方向键 → 悬停（静止在当前高度）
   - 再按一次 `0` → 关闭，立即恢复重力下落
 
-项目实现了游戏内 `CharacterCollisionSweep` 探测跳板与 `MovementComponent` 位置写入：方向探测在自由移动开启时返回“向下命中”（虚拟地面），角色位置由模块在每圈线程自行维护（三轴钉住），并写入 `teleportedThisFrame` / `softTeleportedThisFrame` 让游戏的重力、落地、镜头同步逻辑跟进。
+项目实现了游戏内 `CharacterCollisionSweep` 探测跳板与 `MovementComponent` 位置写入：自由移动开启时，非向下的碰撞探测直接返回 0（可无视障碍），向下的探测用保存的地面命中模板强制返回“命中”（虚拟地面）；角色位置由模块在每圈线程自行维护（三轴钉住），并写入 `teleportedThisFrame` / `softTeleportedThisFrame` 让游戏把根节点/视觉/相机同步到角色位置。
 
 ---
 
@@ -59,7 +59,7 @@
 | `Shift` | 加速（30 m/s） |
 | 松开方向键 | 悬停（停在当前高度，不漂移） |
 
-热键在所有版本中保持一致（个别早期版本见 `VERSIONS.md` 各小节说明）。
+以上为 newdbg60 的按键；早期版本的按键/速度略有不同（例如 newdbg11 上升用 Alt、newdbg59 起才有 Shift 加速），见 `VERSIONS.md`。
 
 ### 使用步骤
 
@@ -104,7 +104,7 @@
 | 版本 | 文件 | 大小 (B) | MD5 | 定位 / 说明 |
 |---|---|---|---|---|
 | ⭐ newdbg33 | `releases/newdbg33.dll` | 536,194 | `A66E4FF85A21D06D7819EF5A2A18C19A` | **首个稳定基线**（v31 线 + 仪表化）。只伪造向下探测命中 + 钉 `m_logicPos.y`，相机交给游戏原生（缓动跟随），无 tele 标志写入。 |
-| ⭐ newdbg42 | `releases/newdbg42.dll` | 541,526 | `A1E2CB013AA2B7181D7260FFC7541DD5` | **切角色修复稳定版（v42 原始构建）**：每次 pick / repick 前清空 `isPlayerControlled` 记忆化缓存，切换干员后仍锁定正确角色。 |
+| ⭐ newdbg42 | `releases/newdbg42.dll` | 541,526 | `AF32E4612BB7BCB1F1E610955390FA7B` | **切角色修复稳定版（v42）**：每次 pick / repick 前清空 `isPlayerControlled` 记忆化缓存，切换干员后仍锁定正确角色。（`releases/newdbg42.a1e2.orig.dll`，MD5 `A1E2CB013AA2B7181D7260FFC7541DD5`，是同一份源码的首次构建，仅 PE 时间戳不同。） |
 | ⭐ newdbg42f | `releases/newdbg42f.dll` | 541,574 | `8C9C3FAC8265D1A96B62BB511939100D` | **v42 + 默认 dir 模式**：`read_mode()` 恒返回 `dir`，不再依赖 `%TEMP%\endfield_noclip.mode`（防完整性校验重置）。 |
 | ⭐ newdbg52 | `releases/newdbg52.dll` | 541,526 | `EDCFF5E7D484BD82606BE2C9FD537B34` | **抖动修复版**：v42f 线 + 只加 `GRAV_COMP=1.333f`（fallingSpeed 写 +1.333 抵消重力冲量），不动相机 → 悬停 `dev=0.000`。 |
 | ⭐ newdbg55 | `releases/newdbg55.dll` | 540,944 | `27F6685D8150373AE717DA6E0D4A150C` | **升降修复稳定版**：左右 Ctrl 均可下降；空格+Ctrl 同按时下降优先（不再 ±6·dt 抵消）。 |
@@ -168,7 +168,7 @@ g++ -std=c++17 -O2 -shared -static -o newdbgNN.dll `
 
 ### 版本总览（速查）
 
-所有版本的详细改动见 [VERSIONS.md](VERSIONS.md) 第 5 章「版本编年史」（5.1 速览表 + 各阶段小节）与第 11–21 节（newdbg48 → newdbg60）：
+所有版本的详细改动见 [VERSIONS.md](VERSIONS.md) 第 5 章「版本编年史」（5.1 速览表 + 各阶段小节）与文末补记（newdbg48 → newdbg60，第 12–21 节及两段未编号补记）：
 
 | 阶段 | 版本 | 关键节点 |
 |---|---|---|

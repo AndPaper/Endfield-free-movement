@@ -72,10 +72,11 @@
 | 按键 | 作用 |
 |---|---|
 | `0`（主键盘 0 或小键盘 0） | 开 / 关「自由移动（无视障碍）」模式 |
-| `空格` | 自由移动中按住：持续上升 **6 m/s** |
-| `左 Ctrl` | 自由移动中按住：持续下降 **6 m/s** |
-| `W` `A` `S` `D` | 自由移动中：按**镜头方向**前后左右移动（6 m/s，自己实现的镜头相对位移） |
-| 松开空格 / Ctrl | 原地悬停，不掉高度 |
+| `空格` | 自由移动中按住：持续上升 **6 m/s**（按住 `Shift` 30 m/s） |
+| `左 Ctrl` / `右 Ctrl` | 自由移动中按住：持续下降 **6 m/s**（按住 `Shift` 30 m/s）；与 `空格` 同时按住时 **Ctrl 优先**（下降） |
+| `W` `A` `S` `D` | 自由移动中：按**镜头方向**前后左右移动（6 m/s，按住 `Shift` 30 m/s，自己实现的镜头相对位移） |
+| `Shift` | 加速：升降与水平都是 30 m/s，松开回到 6 m/s（newdbg59 起） |
+| 松开方向键 | 原地悬停，不掉高度、不漂移（newdbg60 起自己钉住 X/Y/Z 三轴） |
 | 再按 `0` | 立刻关闭：重力立即恢复，直接往下落 |
 
 操作顺序（推荐）：
@@ -84,14 +85,16 @@
 2. 先走两步 / 跳一下（让模块「见过」当前操控角色），再按 `0` 开启。
 3. 按 `空格` 升空，松手悬停。
 4. `WASD` 在空中的方向 = 镜头前 / 左 / 后 / 右。
-5. `左Ctrl` 下降，落地前再按 `0` 关闭。
+5. `左/右 Ctrl` 下降，落地前再按 `0` 关闭。
 
-特性：
+特性（newdbg60）：
 
 - **无视障碍**：自由移动中除「向下探测」外的所有碰撞查询直接返回 0 → 墙、栏杆、封锁门都挡不住。
-- **悬停不掉**：`m_logicPos.y` 每 8 ms 被钉回 `flyY`，`fallingSpeed` 清零、coyote time 刷新。
+- **悬停不掉不抖**：`fly_thread` 自己维护 `flyX/flyY/flyZ` 三轴并每圈写回 `m_logicPos`；`fallingSpeed` 写 `GRAV_COMP = 1.333` 抵消游戏每帧重力冲量（newdbg52 起），coyote time 写 0.5。
 - **强制命中地面（newdbg31）**：向下探测拿不到真实地面时，用模板伪造 `RaycastHit`（`point` 在脚下、`distance=0`）并强制返回成功 1 —— **正下方完全没有地面也能悬停**。
-- **流畅性优化（newdbg32–34，当前）**：日志改为 64 槽环形队列 + 专用低优先级刷盘线程（自由移动线程不做文件 I/O）；`isPlayerControlled` / `isMainCharacter` 按实例记忆化；相机朝向缓存 80 ms；`timeBeginPeriod(1)` + 高优先级保证 `Sleep(8)` 真到 8 ms 级；日志新增 `FLY rate / FLY lag / FLY dip / FLY pickms` 仪表。
+- **相机跟随**：每圈写 `<teleportedThisFrame>`(0x3bd) / `<softTeleportedThisFrame>`(0x3be)=1，让游戏把角色根节点/视觉/相机重同步到 `m_logicPos`（newdbg39 起；v40 脉冲、v43–v47 只写软标志/改 getter 补丁均失败，newdbg60 保持每圈写）。
+- **切人后可用**：每次 toggle pick 与每秒 repick 前清空 `isPlayerControlled` 记忆化缓存（newdbg42 起）；`0` 键用当前按下状态 + 边沿锁存（newdbg54 起）。
+- **流畅性优化（newdbg32–34）**：日志改为 64 槽环形队列 + 专用低优先级刷盘线程（自由移动线程不做文件 I/O）；`isMainCharacter` 按实例记忆化；相机朝向缓存 80 ms；`timeBeginPeriod(1)` + 高优先级保证 `Sleep(8)` 真到 8 ms 级；日志新增 `FLY rate / FLY lag / FLY dip / FLY pickms` 仪表。
 - 已知代价：角色动画是张臂「下落姿」，不是站立「踩在天上」的姿势（相关实验见 newdbg26–29）。
 
 ---
@@ -106,10 +109,12 @@ Endfield.exe
  │     ├─ DllMain → start_worker()
  │     └─ 所有导出 → System32\dbghelp.dll
  └─ fly_thread（每 8ms 循环，实测 ~113–125 Hz）
-       ├─ 读热键：0 / Space / LCtrl / WASD
-       ├─ 选角：g_seen[] 里「isPlayerControlled==1 且离摄像机最近」，每 1 s 重选
-       ├─ 垂直：flyY ± 6*dt，回写 m_logicPos.y、fallingSpeed=0、coyote=0.5
-       ├─ 水平：pos.xz += dir * 6 * dt（fwdXZ / rightXZ 来自 Camera.main，缓存 80 ms）
+       ├─ 读热键：0（边沿锁存）/ Space / Ctrl（左或右）/ WASD / Shift
+       ├─ 选角：g_seen[] 里「isPlayerControlled==1 且离摄像机最近」，每 1 s 重选（选前清缓存）
+       ├─ 三轴：自己维护 flyX/flyY/flyZ，速度 fspd = Shift ? 30 : 6；down 优先于 up
+       ├─ 回写：m_logicPos.x/y/z = flyX/flyY/flyZ；fallingSpeed=GRAV_COMP(1.333)、coyote=0.5；
+       │        teleportedThisFrame / softTeleportedThisFrame = 1
+       ├─ 水平：WASD 方向相对 Camera.main（fwdXZ / rightXZ，缓存 80 ms）
        ├─ 日志：logf → 64 槽环形队列 → log_flusher 线程（BELOW_NORMAL）批量写 %TEMP%\endfield_noclip.log
        └─ sweep_tramp.S（进入游戏前已写入 CharacterCollisionSweep 入口）
              ├─ 记录 g_player_self = this
@@ -125,8 +130,8 @@ Endfield.exe
 
 | 文件 | 行数 | 作用 |
 |---|---|---|
-| `il2cpp_freemove.cpp` | 965 | 注入线程、IL2CPP 解析、选角、自由移动线程、异步日志（环形队列 + `log_flusher`）、补丁入口 |
-| `sweep_tramp.S` | 155 | 被写入 `CharacterCollisionSweep` 入口的汇编跳板（GAS Intel 语法） |
+| `il2cpp_freemove.cpp` | 1016 | 注入线程、IL2CPP 解析、选角、自由移动线程、异步日志（环形队列 + `log_flusher`）、补丁入口 |
+| `sweep_tramp.S` | 157 | 被写入 `CharacterCollisionSweep` 入口的汇编跳板（GAS Intel 语法） |
 | `proxy_dbghelp.cpp` | 67 | 冒充 `dbghelp.dll`，转发导出（v34：每个导出的目标指针记忆化）并启动上面的 worker |
 
 ---
@@ -198,7 +203,7 @@ jmp rax
 
 原函数从 `entry + 14` 开始，跳板在返回前「重放」被覆盖的 5 条指令后再跳回 `entry+14`（用 `g_orig_char_sweep` 保存）。
 
-跳板逻辑（newdbg34 当前，Intel 语法伪代码）：
+跳板逻辑（newdbg34 起；newdbg60 相同，Intel 语法伪代码）：
 
 ```asm
 sweep_tramp:
@@ -238,11 +243,11 @@ sweep_tramp:
 
 ### 4.5 fly_thread 状态机
 
-每 8 ms 循环一次（v32 起 `timeBeginPeriod(1)` + `THREAD_PRIORITY_TIME_CRITICAL`，实测 113–125 次/秒）：
+每 8 ms 循环一次（v32 起 `timeBeginPeriod(1)` + `THREAD_PRIORITY_TIME_CRITICAL`，实测 113–125 次/秒；以下为 newdbg60）：
 
 ```
-读取按键：0（含小键盘0）按下一瞬 → 切换标志
-  flag 0→1：haveY=false；立刻按「离摄像机最近且 isPlayerControlled==1」预选一次 me
+读取按键：0（主键盘或小键盘 0）当前按下 + 自己的边沿锁存（key0_edge）→ 切换标志
+  flag 0→1：haveY=false; haveXZ=false；g_ip_n=0 后按「离摄像机最近且 isPlayerControlled==1」预选一次 me
   flag 1→0：只清标志（重力立即恢复）
 每圈：累计 iters，每秒打 FLY rate N/s；dt>35ms 记 FLY lag（200ms 限频）；dt 上限 0.25s
 候选发现：g_player_self 变化 → 记录进 g_seen[]，cached_is_player 判定 + 打 DIAG cand 日志（每个新指针只一次）
@@ -250,21 +255,27 @@ sweep_tramp:
 DOWNCAP：g_dbg_seq 变化且距上条 ≥1 s → 一条日志
 非自由移动时每 1.2 s：g_dbg_armed=1（让跳板捕获一次向下探测真实命中当模板）
 flag==1：
-  每 1 s 重选 me（QPC 计时，>0.5 ms 打 FLY pickms；变了 → haveY=false）
+  每 1 s 重选 me（QPC 计时，>0.5 ms 打 FLY pickms；变了 → me=best、haveY=false、haveXZ=false、打 FLY repick）
   g_player_self 变化且 cached_is_player → me = g_player_self
   me 存在：
-    if (!haveY) { flyY = logicPos.y; haveY = true }
-    if (Space 按住)  flyY += 6.0 * dt
-    if (LCtrl 按住)  flyY -= 6.0 * dt
-    WASD 水平：dir = (W-S)*fwdXZ + (D-A)*rightXZ 归一化 → logicPos.xz += dir*6*dt（fwd 缓存 80 ms）
-    读 curYBefore，统计 flk（|curYBefore−flyY|>0.05 的上/下偏次数）；diff>0.15 记 FLY dip
-    logicPos.y = flyY
-    fallingSpeed = 0;  remainingCoyoteTime = 0.5f
-    每 500 ms：FLY mon（含 dev / flk）
+    if (!haveY)  { flyY = logicPos.y; haveY = true; 打 FLY start y }
+    if (!haveXZ) { flyX = logicPos.x; flyZ = logicPos.z; haveXZ = true; 打 FLY start xz }
+    up = Space 按住；down = 左Ctrl 或 右Ctrl 按住；boost = 左Shift 或 右Shift 按住
+    fspd = boost ? 30.0f : 6.0f
+    if (down) flyY -= fspd * dt; else if (up) flyY += fspd * dt      ; Ctrl 优先
+    WASD 水平：dir = (W-S)*fwdXZ + (D-A)*rightXZ 归一化 → flyX/flyZ += dir*fspd*dt（fwd 缓存 80 ms）
+    读 curXBefore/curYBefore/curZBefore，统计 flk（|curYBefore−flyY|>0.05 上/下偏次数）；
+      flyY−curYBefore>0.15 记 FLY dip；XZ 偏差>0.30 记 FLY xzdip
+    logicPos.x/y/z = flyX/flyY/flyZ
+    fallingSpeed = GRAV_COMP(1.333f);  remainingCoyoteTime = 0.5f
+    teleportedThisFrame = 1;  softTeleportedThisFrame = 1
+    每 500 ms：FLY mon（含 dev / flk / px / pz / boost / spd）+ FLY vis（相机 y − flyY）
 ```
 
-- 速度：垂直 6 m/s（v8 曾调 25/12 m/s，v9 按用户要求退回 6）。
-- WASD 水平（v30 新增）：`fwd = Camera.main.transform.forward`；取 XZ 归一化 `fx,fz`；`right = (fz, −fx)`；`dx = mf*fx + mr*rx`，`dz = mf*fz + mr*rz`，归一化后 × 6 m/s。
+- 速度：垂直与水平 6 m/s；按住 `Shift`（左/右）时 30 m/s（v59 起）。
+- WASD 水平（v30 新增）：`fwd = Camera.main.transform.forward`；取 XZ 归一化 `fx,fz`；`right = (fz, −fx)`；`dx = mf*fx + mr*rx`，`dz = mf*fz + mr*rz`，归一化后 × fspd。
+- v60 三轴钉：`flyX/flyY/flyZ` 全部由 fly_thread 维护并每圈写回 `logicPos`，不让游戏自身积分位置；松开方向键即停住（修掉 v59 松开后自走/漂移、抖动与升降失效）。
+- 相机：`teleportedThisFrame/softTeleportedThisFrame` 每圈写 1（v39 起，v41 恢复，v60 沿用），由游戏自己把 root/视觉/相机同步到 `logicPos`；模块不直接写相机 Transform。
 - v34 异步日志：`logf` 只把格式化好的一行拷进 **64 槽 × 1024 B 环形队列**（`SRWLOCK` 只包 memcpy），`log_flusher` 线程（`BELOW_NORMAL`）每次最多取 8 行批量 `WriteFile`；队满时丢弃并累计 `g_dropped`，由刷盘线程打印 `[LOGDROP N lines]`。文件句柄 `g_logh` 持久打开（v32 起），不再每行 `fopen/fclose`。
 - v33 仪表字段：`FLY rate N/s`（每秒循环次数）、`FLY lag dt=..ms`（本线程 >35 ms 的圈）、`FLY dip`（游戏在两次写之间拉低 y >0.15 m）、`FLY pickms`（repick 的 QPC 耗时 >0.5 ms）、`FLY mon` 里的 `dev=curYBefore−flyY` 与 `flk=上偏/下偏`。正常上升/下降时 `dev≈∓0.053` 正好 = 6 m/s × 8.8 ms，是本圈**先更新 flyY 再读 curY** 的计步差，不是真掉。
 - `fly_thread` 与 `DIAG` 都跑在同一个注入线程里（已 `il2cpp_thread_attach`）。
@@ -281,7 +292,7 @@ flag==1：
 | `0x1a0` | `m_moveInput` | 输入 |
 | **`0x1a8`** | **`m_logicPos`** | **逻辑位置 Vector3（钉 y / 移动 xz 都改这里）** |
 | `0x1c8` | `m_velocityMixer` | 速度混合器 |
-| **`0x1f8`** | **`fallingSpeed`** | **下落速度（每圈写 0）** |
+| **`0x1f8`** | **`fallingSpeed`** | **下落速度（每圈写 GRAV_COMP = 1.333，抵消重力冲量）** |
 | `0x200` | `moveGait` | 步态 |
 | `0x218` | `baseCollidableLayers` | 碰撞层 |
 | `0x21c` | `terrainLayers` | 地形层 |
@@ -323,7 +334,7 @@ flag==1：
 ```bash
 cd endfield-free-movement
 g++ -std=c++17 -O2 -shared -static \
-    -o newdbg34.dll il2cpp_freemove.cpp sweep_tramp.S proxy_dbghelp.cpp -lwinmm -Wl,--kill-at
+    -o newdbg60.dll src/il2cpp_freemove.cpp src/sweep_tramp.S src/proxy_dbghelp.cpp -lwinmm -Wl,--kill-at
 ```
 
 **部署 / 重启游戏**：
@@ -331,7 +342,7 @@ g++ -std=c++17 -O2 -shared -static \
 ```powershell
 Stop-Process -Name Endfield,UnityCrashHandler64 -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
-Copy-Item newdbg34.dll '游戏安装目录\dbghelp.dll' -Force
+Copy-Item newdbg60.dll '游戏安装目录\dbghelp.dll' -Force
 # 用官方启动器启动（鼠标点「开始游戏」，或脚本 SetForegroundWindow 后点击）
 # 等约 60~70s 到标题屏 → 点「点击任意位置继续」→ 等约 55s 进世界
 ```
@@ -384,7 +395,7 @@ Copy-Item newdbg34.dll '游戏安装目录\dbghelp.dll' -Force
 | `newdbg44` | 23:51 | 仅在 toggle 后 1.5 s 内脉冲 tele+softtele（其余时间不写） | 脉冲期间镜头跟，脉冲结束立刻卡住（−16）→ 必须持续 |
 | `newdbg45` | 23:55 | 去掉全部 tele 写入；启动时把 get_isMovingOnGround→0、get_isInAir→1 | 镜头平滑（camMinusFly 1.45→2.08 缓动），但落地后地面走路仅 1.9 m/s（被 getter 拖慢） |
 | `newdbg46` | 23:59 | getter 改为按 `0` 开启时才 patch、关闭时恢复 | 首次自由移动镜头不跟（272.3，−15.9）：patch 需在载入前生效 |
-| `newdbg47` | 00:03 | **当前**：v42 方案 + 去掉 tele 写入 + 安装时即 patch 两个 getter、`0` 关闭时恢复原始字节、再开再 patch | 两次自由移动 camMinusFly 1.40→2.08 平滑收敛；mon dev=0.000 flk=0/0；关后地面 W 1.0 s 走 5.9 m 正常；切角色修复保留 |
+| `newdbg47` | 00:03 | v42 方案 + 去掉 tele 写入 + 安装时即 patch 两个 getter、`0` 关闭时恢复原始字节、再开再 patch | 两次自由移动 camMinusFly 1.40→2.08 平滑收敛；mon dev=0.000 flk=0/0；关后地面 W 1.0 s 走 5.9 m 正常；切角色修复保留 |
 
 ### 5.2 准备期：hgover.dll + README.md
 
@@ -528,7 +539,7 @@ Copy-Item newdbg34.dll '游戏安装目录\dbghelp.dll' -Force
 - 实测（悬停 y≈289.6）：W 1.0s 位移方向 (0.514,0.857) ≈ 镜头前 (0.443,0.896)；D 1.0s 位移 (7.4,−3.8) 方向 (0.89,−0.46) ≈ 镜头右 (0.90,−0.44)。**方向修好。**
 - 注意：游戏自身的空中位移还会叠加（D 时实测约 8 m/s），且仍无站姿。MD5：`0A49D319ADE03E7F57380ECAA7C477E4`。
 
-**v31（02:11，当前最终版）—— 向下探测强制成功**
+**v31（02:11，v31 线最终版）—— 向下探测强制成功**
 
 - 用户：“游戏中有一些地方没有地面，所以把探测距离改成 99999 米也没用。所以我想要强制为探测成功。”
 - 实现（`sweep_tramp.S`）：
@@ -569,7 +580,7 @@ Copy-Item newdbg34.dll '游戏安装目录\dbghelp.dll' -Force
   - `flk` 显示上升时 ~47 次/0.5 s 的 `dev=−0.053`、下降时 `dev=+0.054`：量值正好 = 6 m/s × 8.8 ms，是**本圈先把 flyY 加了 6·dt 再读 curY** 造成的计步差，不是真的掉。`curYBefore` 恒等于上一圈的 flyY → 游戏没有在两次写之间改动 y。
   - 唯一真实的“多出来”的位移：按空格那一瞬游戏自己的跳跃 impulse 会写 `fs≈+7.6` 并把 y 推高 ~0.2 m，随后被下一圈钉回（单次，25 ms 级）。
 
-**v34（22:05，当前）—— 效率优化，功能不变**
+**v34（22:05）—— 效率优化，功能不变**
 
 | 位置 | 优化前 | 优化后 |
 |---|---|---|
@@ -658,18 +669,16 @@ if (g_softtele_off != (size_t)-1) *(unsigned char*)((char*)me + g_softtele_off) 
 
 ## 8. 文件清单
 
-位置：项目目录 `endfield-free-movement\`
+本仓库（`endfield-free-movement/`）的结构：
 
 | 类别 | 文件 |
 |---|---|
-| 源码 | `il2cpp_freemove.cpp`（965 行）、`sweep_tramp.S`（155 行）、`proxy_dbghelp.cpp`（67 行） |
-| 当前 DLL | `newdbg34.dll`（540360 B，MD5 `2BD86BADDADF145A1C34DEFE57AB7AB9`）→ 复制为 `游戏安装目录\dbghelp.dll` |
-| 历史 DLL | `newdbg.dll`、`newdbg2.dll` … `newdbg33.dll`（外加最早的 `hgover.dll`、旧 `dbghelp.dll`） |
-| 备份源码 | `il2cpp_freemove.v17.bak.cpp`、`sweep_tramp.v17.bak.S`、`il2cpp_freemove.v33.bak.cpp`、`sweep_tramp.v33.bak.S`、`proxy_dbghelp.v33.bak.cpp` |
-| 文档 | `VERSIONS.md`（本文件）、`USAGE.md`、`NEXT_NOTES.md`、`NEXT_PLAN.md`、`README.md`（最初可行性报告） |
-| 补丁 / 工具脚本 | `patch_v18.py`、`patch_v19.py`、`repair_last.py`、`verify_patch.py`、`meta_scan.py`、`meta_scan2.py`、`meta_mc.py`、`meta_gravity.py`、`pe_imports.py`、`scan_dbghelp_imports.py`、`scan_all_dbghelp.py`、`scan_ace_dbghelp.py`、`probe*.py`、`handlescan*.py`、`bypass_test*.py`、`thread_test.py`、`alloc_test.py`、`priv_test.py` |
-| 验证截图 | `shot_*.png`（v13 / v18–v34 各阶段：悬停、升降、无视障碍、站姿对比、v32–v34 卡顿/速率验证等） |
-| 日志 | `%TEMP%\endfield_noclip.log`；模式文件 `%TEMP%\endfield_noclip.mode`（内容 `dir`） |
+| 源码 | `src/il2cpp_freemove.cpp`（1016 行）、`src/sweep_tramp.S`（157 行）、`src/proxy_dbghelp.cpp`（67 行） |
+| 当前 DLL | `releases/newdbg60.dll`（542635 B，MD5 `41164F49A36F105A1707EE0D440CE43B`）→ 复制为 `游戏安装目录\dbghelp.dll` |
+| 历史 DLL | `releases/newdbg*.dll` 等共 64 个文件（含最早的 `hgover.dll` 等），逐个说明见 [releases/README.md](releases/README.md) |
+| 历史源码备份 | `src/history/`（v17、v33、v41–v60 等各阶段的 `il2cpp_freemove` / `sweep_tramp` / `proxy_dbghelp` 备份，共 27 个文件） |
+| 文档 | `README.md`（项目说明与自行修改）、`USAGE.md`（newdbg60 使用说明）、`VERSIONS.md`（本文件）、`KNOWN_ISSUES.md`、`NEXT_PLAN.md`、`releases/README.md` |
+| 运行日志 | `%TEMP%\endfield_noclip.log`（不再需要 `%TEMP%\endfield_noclip.mode`，默认就是 dir 模式） |
 
 ---
 
@@ -825,7 +834,7 @@ if (g_softtele_off != (size_t)-1) *(unsigned char*)((char*)me + g_softtele_off) 
   - 松开 W 后游戏自身速度残留（光滑地面/斜坡上更久）→ 角色“自己移动”；游戏自身的移动积分每帧回写位置（含 y），与 fly_thread 每 8 ms 钉 m_logicPos.y 抢写 → 竖直控制时灵时不灵。
   - 同期还有两种噪声也造成失灵假象：Space 按下时游戏跳跃冲量（fs=+11.628，curY 短暂高于 flyY 0.2–0.8 m）、FLY lag（22:18:49 dt=548ms、22:32:17 dt=917ms 等线程停顿）。
 - **v56（中间版，已弃）**：在 fly_thread 每圈写 `<blockGroundedMove>k__BackingField`(0x398)=1；dir 分支 `find_field_off` 查找并打 `blockGroundedMove off=0x398`。实测按住 W 水平速度变 6.02 m/s、松开后 hs=0.00、升降正常；但原值只在 toggle-on 时记录，第一次开飞时 me 还是空指针没记录 → 关飞后字段残留 1，落地后走不动。`newdbg56.dll` 542264 B MD5 `A6B80FA6C90A0E72438D42BD8308F28E`。
-- **v57（当前）**：把原值的保存/还原改成按对象跟踪：
+- **v57**：把原值的保存/还原改成按对象跟踪：
   ```cpp
   static size_t g_blockground_off = (size_t)-1; static unsigned char g_blockground_orig = 0;
   static int g_blockground_saved = 0; static void* g_blockground_me = nullptr;
@@ -911,7 +920,7 @@ if (g_softtele_off != (size_t)-1) *(unsigned char*)((char*)me + g_softtele_off) 
   3. 保留 v42 线每圈写 `teleportedThisFrame`(0x3bd) 与 `softTeleportedThisFrame`(0x3be) = 1，让游戏把 root/视觉/相机重同步到 logicPos；保留 `GRAV_COMP`（fallingSpeed 写 +1.333）。
   4. 沿用 v55：左/右 Ctrl 都算下降，下降优先于 Space；v59：Shift（L/R）= 30 m/s，否则 6 m/s。
   5. 新增诊断 `FLY xzdip`（cur 与 fly 差 >0.30 m 时限频 300 ms 打）；`FLY mon` 行尾加 `px=%.2f pz=%.2f boost=%d spd=%.0f`；`FLY move` 加 `spd=%.0f`。
-- **构建**：`newdbg60.dll` 542635 B，MD5 `41164F49A36F105A1707EE0D440CE43B`（`g++ -std=c++17 -O2 -shared -static -o newdbg60.dll il2cpp_freemove.cpp sweep_tramp.S proxy_dbghelp.cpp -lwinmm -Wl,--kill-at`）；已部署为 `C:\Program Files\Arknights Endfield\dbghelp.dll`（mode 文件已删，默认 dir）。
+- **构建**：`newdbg60.dll` 542635 B，MD5 `41164F49A36F105A1707EE0D440CE43B`（`g++ -std=c++17 -O2 -shared -static -o newdbg60.dll il2cpp_freemove.cpp sweep_tramp.S proxy_dbghelp.cpp -lwinmm -Wl,--kill-at`）；已部署为 `游戏安装目录\dbghelp.dll`（mode 文件已删，默认 dir）。
 - **实测**（23:09–23:10，雪地 pos≈(-1526,173,-1886)，pid 13488）：
   - 0 开 → `FLY toggled -> 1`，`FLY start y=173.56`、`FLY start xz=-1526.15,-1886.00`；空格 2 s：flyY 173.56→185.16（6.0 m/s），camMinusFly 1.79→1.45→1.52→1.81 平滑跟随。
   - 悬停 1.5 s：`curY==flyY`、`dev=0.000 flk=0/0`，相机 2.08 稳定。
