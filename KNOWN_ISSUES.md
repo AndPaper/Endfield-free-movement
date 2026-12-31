@@ -20,7 +20,7 @@
 
 | 项目 | 说明 |
 |---|---|
-| 角色姿态 | 自由移动时角色为张臂（下落）姿态，不是站立态。v26–v29 曾用 `get_isMovingOnGround→1` / `get_isInAir→0` 的 getter 补丁得到站姿，但会破坏地面移动，已放弃（见 VERSIONS.md §6、§10）。 |
+| 角色姿态 | 自由移动时角色呈张臂（下落）姿态。v26–v29 曾用 `get_isMovingOnGround→1` / `get_isInAir→0` 的 getter 补丁得到站姿，但会破坏地面移动，已放弃（见 VERSIONS.md §6、§10）。 |
 | 相机同步 | v42 线每圈把 `teleportedThisFrame` + `softTeleportedThisFrame` 置 1，让游戏把根节点/镜头重新同步到 `logicPos`；镜头会紧钉在角色上方（`camMinusFly ≈ 1.4–2.1`，无缓动）。仅写 `softTeleportedThisFrame`（v43）或不写（v33/v34 线）在某些位置（例如传送后、建筑密集区）会出现“相机停在原地、角色已升/降”的现象 — 在 v42f/v52/v55/v60 线已用持续写 tele 标志解决；若游戏改动这些字段可能复发。 |
 | 速度 | 常规 6 m/s，按住 `Shift` 30 m/s。v30–v59 因游戏自身空中水平位移与模块位移叠加，空中实际水平速度略快（日志 `FLY move` 可见 hs≈6.0）；v60 起 X/Y/Z 全部由模块维护，速度精确。 |
 | 空中水平移动 | 由模块自行实现（沿镜头前向投影到 XZ 平面），与游戏原生空中移动无关。 |
