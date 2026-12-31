@@ -104,7 +104,6 @@
 | 版本 | 文件 | 大小 (B) | MD5 | 定位 / 说明 |
 |---|---|---|---|---|
 | ⭐ newdbg33 | `releases/newdbg33.dll` | 536,194 | `A66E4FF85A21D06D7819EF5A2A18C19A` | **首个稳定基线**（v31 线 + 仪表化）。只伪造向下探测命中 + 钉 `m_logicPos.y`，相机交给游戏原生（缓动跟随），无 tele 标志写入。 |
-| ⭐ newdbg34 | `releases/newdbg34.dll` | 540,360 | `2BD86BADDADF145A1C34DEFE57AB7AB9` | **效率优化稳定版**（功能不变）：异步日志（64 槽环形队列 + `log_flusher`）、isPlayer/isMain 记忆化、跳板 SSE 拷贝、导出指针记忆化。 |
 | ⭐ newdbg42 | `releases/newdbg42.dll` | 541,526 | `A1E2CB013AA2B7181D7260FFC7541DD5` | **切角色修复稳定版（v42 原始构建）**：每次 pick / repick 前清空 `isPlayerControlled` 记忆化缓存，切换干员后仍锁定正确角色。 |
 | ⭐ newdbg42f | `releases/newdbg42f.dll` | 541,574 | `8C9C3FAC8265D1A96B62BB511939100D` | **v42 + 默认 dir 模式**：`read_mode()` 恒返回 `dir`，不再依赖 `%TEMP%\endfield_noclip.mode`（防完整性校验重置）。 |
 | ⭐ newdbg52 | `releases/newdbg52.dll` | 541,526 | `EDCFF5E7D484BD82606BE2C9FD537B34` | **抖动修复版**：v42f 线 + 只加 `GRAV_COMP=1.333f`（fallingSpeed 写 +1.333 抵消重力冲量），不动相机 → 悬停 `dev=0.000`。 |
