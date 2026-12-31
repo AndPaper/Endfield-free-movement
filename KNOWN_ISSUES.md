@@ -3,6 +3,8 @@
 > **本项目由 AI（DeepSeek）编写**：全部代码、构建产物与文档均由 AI 生成。
 
 > 本文件汇总 Endfield Free Movement 各版本遗留的问题、已废弃方案和不适用于所有场景的限制；逐版本细节见 [VERSIONS.md](VERSIONS.md)。
+>
+> 当前版本（newdbg60）的缺陷摘要与后续改进计划见 [NEXT_PLAN.md](NEXT_PLAN.md)。
 
 ## 1. 通用限制
 
