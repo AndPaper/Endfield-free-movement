@@ -168,7 +168,7 @@ g++ -std=c++17 -O2 -shared -static -o newdbgNN.dll `
 
 ### 版本总览（速查）
 
-所有版本的详细改动见 [VERSIONS.md](VERSIONS.md) 第 5 章「版本编年史」（5.1 速览表 + 各阶段小节）与文末补记（newdbg48 → newdbg60，第 12–21 节及两段未编号补记）：
+所有版本的详细改动见 [VERSIONS.md](VERSIONS.md) 第 5 章「版本编年史」（5.1 速览表 + 5.2–5.21 各阶段小节；newdbg40 → newdbg60 的逐版记录也已并入 §5.11–§5.21）：
 
 | 阶段 | 版本 | 关键节点 |
 |---|---|---|

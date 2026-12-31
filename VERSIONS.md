@@ -32,7 +32,7 @@
   - [4.7 日志、构建与部署](#47-日志构建与部署)
 - [5. 版本编年史](#5-版本编年史)
   - [5.1 版本速览表](#51-版本速览表)
-  - [5.2 准备期](#52-准备期hgoverdll--readmemd)
+  - [5.2 准备期：hgover.dll + README.md](#52-准备期hgoverdll--readmemd)
   - [5.3 注入载体阶段（newdbg ~ newdbg5）](#53-注入载体阶段newdbg--newdbg5)
   - [5.4 跳板与方向模式（newdbg6 ~ newdbg10）](#54-跳板与方向模式newdbg6--newdbg10)
   - [5.5 热键、日志与诊断（newdbg11 ~ newdbg17）](#55-热键日志与诊断newdbg11--newdbg17)
@@ -40,6 +40,18 @@
   - [5.7 站姿实验（newdbg26 ~ newdbg29）](#57-站姿实验newdbg26--newdbg29)
   - [5.8 空中 WASD 与强制命中（newdbg30 ~ newdbg31）](#58-空中-wasd-与强制命中newdbg30--newdbg31)
   - [5.9 卡顿排查与整体效率优化（newdbg32 ~ newdbg34）](#59-卡顿排查与整体效率优化newdbg32--newdbg34)
+  - [5.10 “飞一小段就飞不上去”排查与修复（newdbg35 ~ newdbg39）](#510-飞一小段就飞不上去排查与修复newdbg35--newdbg39)
+  - [5.11 相机同步实验：tele 标志、getter 补丁与备份错位（newdbg40 ~ newdbg48）](#511-相机同步实验tele-标志getter-补丁与备份错位newdbg40--newdbg48)
+  - [5.12 newdbg49：基于 v42 的相机纵向锁定](#512-newdbg49基于-v42-的相机纵向锁定)
+  - [5.13 newdbg50 / newdbg51：竖直抖动修复与相机软接管](#513-newdbg50--newdbg51竖直抖动修复与相机软接管)
+  - [5.14 newdbg52：v42 线 + 只加 GRAV_COMP，不碰相机](#514-newdbg52v42-线--只加-grav_comp不碰相机)
+  - [5.15 newdbg53：回到 v33 路线](#515-newdbg53回到-v33-路线)
+  - [5.16 newdbg54：修切换角色后失效](#516-newdbg54修切换角色后失效)
+  - [5.17 newdbg55：下降失效的真正原因——右 Ctrl 没被识别 + Space/Ctrl 同按抵消](#517-newdbg55下降失效的真正原因右-ctrl-没被识别--spacectrl-同按抵消)
+  - [5.18 newdbg56 / newdbg57：浮空自走与升降失灵——游戏自带着地移动在抢角色](#518-newdbg56--newdbg57浮空自走与升降失灵游戏自带着地移动在抢角色)
+  - [5.19 newdbg58：撤销 v56/v57，回到 v55 + 自己全权掌控三轴位置](#519-newdbg58撤销-v56v57回到-v55--自己全权掌控三轴位置)
+  - [5.20 newdbg59：按住 Shift 自由移动加速到 30 m/s](#520-newdbg59按住-shift-自由移动加速到-30-ms)
+  - [5.21 newdbg60：回 v42 线 + 三轴钉 + Shift 加速，修 v59 抖动与升降失效](#521-newdbg60回-v42-线--三轴钉--shift-加速修-v59-抖动与升降失效)
 - [6. 踩坑与经验清单](#6-踩坑与经验清单)
 - [7. 未解决 / 后续可试方向](#7-未解决--后续可试方向)
 - [8. 文件清单](#8-文件清单)
@@ -355,7 +367,7 @@ Copy-Item newdbg60.dll '游戏安装目录\dbghelp.dll' -Force
 
 ### 5.1 版本速览表
 
-| 版本 | 时间 (2026-12-27/28) | 一句话改动 | 实测结果 |
+| 版本 | 时间 (12-27 ~ 12-31) | 一句话改动 | 实测结果 |
 |---|---|---|---|
 | `hgover.dll` | 12-27 21:46 | 最初编译的 hook 核心（`start_freemove_worker` 导出） | 代码可编译（外部路线被封后改走进程内） |
 | `newdbg.dll` | 22:13 | dbghelp 代理第 1 版（仅 2 个导出） | 缺导出 → 「无法找到入口」 |
@@ -396,6 +408,19 @@ Copy-Item newdbg60.dll '游戏安装目录\dbghelp.dll' -Force
 | `newdbg45` | 23:55 | 去掉全部 tele 写入；启动时把 get_isMovingOnGround→0、get_isInAir→1 | 镜头平滑（camMinusFly 1.45→2.08 缓动），但落地后地面走路仅 1.9 m/s（被 getter 拖慢） |
 | `newdbg46` | 23:59 | getter 改为按 `0` 开启时才 patch、关闭时恢复 | 首次自由移动镜头不跟（272.3，−15.9）：patch 需在载入前生效 |
 | `newdbg47` | 00:03 | v42 方案 + 去掉 tele 写入 + 安装时即 patch 两个 getter、`0` 关闭时恢复原始字节、再开再 patch | 两次自由移动 camMinusFly 1.40→2.08 平滑收敛；mon dev=0.000 flk=0/0；关后地面 W 1.0 s 走 5.9 m 正常；切角色修复保留 |
+| `newdbg48` | 00:16 | v47 + 下降（Ctrl）或快速下落时脉冲写 tele 标志 | 与 air getter 补丁冲突，相机连上升都不跟（−12.67）→ 回滚 v42 |
+| `newdbg49` | 12-31 18:26 | v42 线 + 每圈把主相机 y 钉到 flyY+camOffY（`Transform.set_position`） | 上升/水平/下降数值正常，camMinusFly 恒 1.62；压掉相机缓动、固定偏移不准 |
+| `newdbg50` | 18:43 | 只改 `fallingSpeed=GRAV_COMP`（修 0.05 m 抖动）+ 相机软同步每 16 ms 一步 | 悬停 dev=0.000 flk=0/0（抖动消失）；相机软同步被游戏每帧写回，无效（gap −9.67） |
+| `newdbg51` | 18:47 | v50 + 相机接管（want 与 camY 差 > 0.6 后自持 camY 以 8 m/s 追 want 并 `set_cam_y`） | 数值正常、悬停稳；但与游戏相机抢 Transform → 角色接不上上升、画面抽搐、y 掉点 0.15–0.2 m，用户否掉 |
+| `newdbg52` | 20:33 | v42 线 + 只加 GRAV_COMP（默认 dir），不碰相机 | 上升/下降/悬停/水平正常，camMinusFly 1.4–2.7 原生跟随；无相机写入代码 |
+| `newdbg53` | 20:40 | 回到 v33 路线：不写 tele、不碰相机，只保留强制命中 + GRAV_COMP + FLY vis 诊断 | 190→294 m、升降与水平正常、相机跟随；「偶尔飞一小段上不去」未复现 |
+| `newdbg54` | 20:50 | `0` 改用 `GetAsyncKeyState & 0x8000` 边沿锁存 + pick/repick 前清 isPlayerControlled 缓存 | 切白毛/金发干员后 `0` 可开飞；飞行中按 Q → 1 s 后 repick 新角色继续悬停 |
+| `newdbg55` | 22:11 | 右 Ctrl 也算下降；Space 与 Ctrl 同时按住时 Ctrl 优先 | W+左Ctrl 2 s：y 247→236 且 xz 前进 12 m；右 Ctrl / 同时按住均下降 ✓ |
+| `newdbg56` | 22:34 | 每圈写 `blockGroundedMove`(0x398)=1 阻断游戏自带着地移动（原值只在开飞时记） | W 速度变 6.02、松开即停；但首次开飞 me 为空没记原值 → 关飞后字段残留 1，落地走不动 |
+| `newdbg57` | 22:38 | 按对象跟踪 blockGroundedMove 原值（换对象/关闭时还原）+ mon 加 px/pz/hs | 普通地面速度 6.0、松开即停、升降正常；复杂地形下游戏仍走别的路径自走（hs≈2.0），升降失灵 |
+| `newdbg58` | 22:48 | 撤销 v56/v57；自己持有 flyX/flyZ，每圈写三轴 + `FLY xzdip` 诊断 | 室内基地：升 1.05→13.13、D/W 沿镜头方向、松开悬停 px/pz ±0.03、无 xzdip；相机 camMinusFly 1.05–1.72 |
+| `newdbg59` | 23:00 | v58 + 按住 Shift（左/右）速度 6→30 m/s | Shift+空格 1 s：173.09→203.45（≈30.4 m/s）；Shift+W 1 s 走 27.6 m；Shift+Ctrl 0.8 s 降 ~30 m/s |
+| `newdbg60` | 23:07 | 回 v42 线：每圈写两个 tele 标志 + 三轴钉（flyX/flyZ/flyY）+ GRAV_COMP + key0_edge + 切人清缓存 + Ctrl 优先 + Shift 30 m/s | 上升/下降/悬停/水平/低空/Shift 30 m/s 全部实测正常，camMinusFly 1.28–2.75 跟随，悬停 dev=0.000 flk=0/0，无 dip/xzdip/lag |
 
 ### 5.2 准备期：hgover.dll + README.md
 
@@ -631,6 +656,251 @@ if (g_softtele_off != (size_t)-1) *(unsigned char*)((char*)me + g_softtele_off) 
 - 再 Space 2 s → 292.84（cam 294.7 跟随），Ctrl 1 s → 286.81（cam 288.7 跟随）；`0` off 落地 265.7 ✔
 - DLL MD5：`E6AF9CD8CD9BDCD40FC7E04963A020D5`（542600 字节）。
 
+
+---
+
+### 5.11 相机同步实验：tele 标志、getter 补丁与备份错位（newdbg40 ~ newdbg48）
+
+v39 写到 `teleportedThisFrame` / `softTeleportedThisFrame` 之后镜头能跟上了；随后几天都在试「能不能不写 tele、或者少写 tele、或者改用 getter 补丁让相机自己走原生逻辑」，同时修掉切角色失效。
+
+| 版本 | 改动 | 实测 / 结论 |
+|---|---|---|
+| `newdbg40` | v34 轻量诊断；只在相机落后（`flyY − cam.y > 6`）时写 tele + softtele 1.2 s | 相机仍卡在 271.2（camMinusFly −13.2），脉冲无效 |
+| `newdbg41` | 回到 v39 的「每圈写两个 tele 标志」+ 轻量 `FLY vis` 日志，删掉 v37/v38 的根节点/刚体转储 | 待修缮区 Space 4 s 升到 290.4，相机跟随（cmf 1.4）；W / Ctrl / 0 正常，飞行中无 lag |
+| `newdbg42` | v41 + 每次 pick/repick 前 `g_ip_n = 0` 清空 isPlayerControlled 记忆化缓存 | 修掉「切换干员后飞行失效」：切换后 1 s 内重新扫描，选到新操控角色的 MovementComponent |
+| `newdbg43` | 只写 `softTeleportedThisFrame`，不写 `teleportedThisFrame` | 相机卡在 271.1 / 271.7（cmf −12.5）：只写 soft 独木难支 |
+| `newdbg44` | `0` 开启后 1.5 s 内脉冲写两个 tele 标志，其余时间不写 | 脉冲期间镜头跟，脉冲结束立刻卡住（−16）→ 必须每圈持续写 |
+| `newdbg45` | 删光 tele 写入；启动时把 `get_isMovingOnGround → 0`、`get_isInAir → 1` 常驻补丁 | 镜头平滑缓动（cmf 1.45→2.08），但落地后地面走路被拖慢到 1.9 m/s |
+| `newdbg46` | getter 改为只在 `0` 开启时 patch、`0` 关闭时恢复原始 11 字节 | 首次飞行镜头不跟（272.3，−15.9）：patch 需要载入前就生效 |
+| `newdbg47` | v42 方案 + 去掉 tele 写入 + 安装时即 patch 两个 getter、`0` 关闭时恢复、再开再 patch | 两次飞行 cmf 1.40→2.08 平滑收敛，mon `dev=0.000 flk=0/0`，关闭后地面 W 1.0 s 走 5.9 m；但用户实测下降失灵、角色下方无真实地面时升降也失灵 |
+| `newdbg48` | v47 + 下降（Ctrl）或 `fs < −5` 时脉冲写 tele 标志 | 与 air getter 补丁冲突：相机连上升都不跟（cmf −12.67）→ 失败，回滚 v42 |
+
+#### v48（未采用，已回滚 v42）
+
+- 用户反馈 v47：上升 OK，但下降时相机不跟（camMinusFly 冲到 -16~-32）、角色下方没有真实地面时升降失灵。
+- v48 尝试：v47 基础上，下降（LCtrl）或 fs<-5 时临时写 tele/softtele 标志拉相机；实测无效（air getter 补丁 + tele 标志冲突，相机连上升都不跟，camMinusFly -12.67）。
+- 已回滚部署 newdbg42.dll（MD5 A1E2CB013AA2B7181D7260FFC7541DD5，541526 B）。v47 的平滑相机方案保留在 newdbg47.dll。
+
+#### v42d → v42f（默认模式固定为 dir + 备份错位修正）
+
+- 现象：游戏校验完整性后 %TEMP%\endfield_noclip.mode 被清掉，DLL 的 read_mode() 默认回退到 "layers"，旧模式不启自由移动线程 → 按 0 无效。
+- v42d（17:36）：把一份备份（当时以为是 v42 源码，实为 `il2cpp_freemove.v43.bak.cpp`）的 `read_mode()` 改为固定返回 "dir"，不再依赖临时模式文件。
+- 产物：newdbg42d.dll（541574 B，MD5 FC04489DA1FE5D4D85A05647F5B4A77B），已部署为游戏目录 dbghelp.dll。
+- 实测：删除 mode 文件后启动，日志 mode=dir、PATCH-JMP、fly thread started；0 + 空格 1.2s：flyY 189.52→196.76、悬停 curY==flyY，0 关闭正常。
+
+- **备份错位修正（18:05）**：17:36 编 `newdbg42d.dll` 时用的是 `il2cpp_freemove.v43.bak.cpp`（23:47:17 存），但该备份是在 `patch_v43.py` 改完之后才拷的：里面是 **v43** 的「只写 softTeleportedThisFrame」，而不是 v42 的「teleportedThisFrame + softTeleportedThisFrame 都写」。
+  表现就是用户报的「水平移动 + 上升/下降 同时按之后，后面升/降不灵」，所以 42d 不是 v42。
+- 真正的 v42 源码 = `il2cpp_freemove.v41.bak.cpp`（v41 状态，存于 22:39:22，含 v41 两标志都写）+ `patch_v42.py` 的两处 `g_ip_n = 0;`（`make_v42true.py` 生成 `il2cpp_freemove.v42true.cpp`）。
+  用它 + 原文件名 `il2cpp_freemove.cpp` + 原构建命令重编 → 541526 B，与原 `newdbg42.dll` 逐字节只差 8 字节（PE 头 TimeDateStamp@0x88），代码完全一致 → **v41.bak + patch_v42 就是 v42 的原始源码**。
+- 最终版 `newdbg42f.dll`（541574 B，MD5 `8C9C3FAC8265D1A96B62BB511939100D`）= v42 原始源码 + `read_mode()` 恒返回 "dir"（不再依赖 `%TEMP%\endfield_noclip.mode`）。
+- 实测 18:10（进世界 y=173.15）：0 开 → W+空格 同时 1.55 s：flyY 173.15→187.13（camMinusFly 0.5~1.5，相机跟随）→ 松开 W → 再空格 1.2 s：187.13→194.32 → 左Ctrl 1 s：194.32→188.30 悬停稳定；WASD 水平 6 m/s 正常。
+- 备份：`newdbg42.a1e2.orig.dll`（原 newdbg42.dll 原件，A1E2CB01…）；`il2cpp_freemove.v43dbad.bak.cpp`（v43 源码）；`il2cpp_freemove.v42true.cpp`（v42 源码，未改 read_mode）；当前 `il2cpp_freemove.cpp` = v42 + read_mode→dir。
+
+---
+
+### 5.12 newdbg49：基于 v42 的相机纵向锁定
+
+- **用户反馈**（m04129）：以第 42 版为基础修「水平移动 + 竖直移动同时用时，之后竖直移动失效」；认为 v42 相机没问题。
+- **实测定位**（v42f / 源码 = 真 v42 + read_mode 默认 dir）：自由移动中 `flyY`（m_logicPos.y）以 6 m/s 正常上升、WASD 水平位移也正常，
+  但 `Camera.main.transform.position.y` 只跟一小段就停住（例：18:19 测试 flyY 173.15→209.2，相机停在 178.9，camMinusFly 到 −30；
+  角色碰撞体 transform 仍跟 flyY）。即「上不去」是**相机不再跟竖直**，角色本身在升。游戏这套相机只在角色「着地」时才跟 y。
+- **修法（不动 v41/v42 的双 tele 标志、不动自实现的镜头相对 WASD）**：`fly_thread` 里 flying 时每圈若 `|camY − (flyY+camOffY)| > 0.02`
+  就调 `UnityEngine.Transform.set_position`（il2cpp_runtime_invoke，值类型参数传 `float v[3]` 指针）把主相机 y 钉到 `flyY + camOffY`。
+  `camOffY` 在每次按 0 开启时实测（camY − flyY，限 0.5–6.0，否则用 2.24 默认）；关闭 0 后不再写相机，恢复游戏自身相机。
+  启动日志 `DIAG api: ... setPos=...`；运行日志 `FLY camlock on off=1.62` / `FLY camlock want=.. cam=.. ok=1`。
+- **实测**（18:26，蘑菇图，pid 14812）：0 开 → 按住空格 2.6 s + W 2.2 s + Ctrl 1.5 s：flyY 173.01→210.8（+37.8 m），
+  `camMinusFly` 全程 1.62 不变（相机紧跟），W 时 pos x/z 沿 fwdXZ 移动同时 y 持续上升；空格+Ctrl 同按互相抵消（6−6=0，原逻辑）；
+  按 0 关后角色落回 173.3，相机回到 175.3（正常）。
+- **文件**：`newdbg49.dll` 542698 B，MD5 `B3FF53D3AADEFF1A0A74C41A810646E9`，已部署为 `游戏安装目录\dbghelp.dll`；
+  源码 `il2cpp_freemove.cpp`（v42true + read_mode→dir + v49 camlock）、`sweep_tramp.S`、`proxy_dbghelp.cpp`。
+  备份：`il2cpp_freemove.v42f.bak.cpp`。
+
+---
+
+### 5.13 newdbg50 / newdbg51：竖直抖动修复与相机软接管
+
+- **用户反馈**（m04255 / m04258）：v42 竖直自由移动时角色会上下抖动，要求一并修掉。
+- **抖动根因**：`fly_thread`（117 Hz）每圈把 `m_logicPos.y` 钉回 `flyY`，而游戏自己的 movement tick 在间隙里加一次重力（`fallingSpeed` ≈ -1.333 每 tick）并用它积分 y，把 y 拉下约 0.05 m。两个写入者互斗 → y 在 `flyY` 与 `flyY-0.05` 间高频抖（日志 `dev=-0.051 flk=0/59`）。
+- **v50 抖动修复**：把 `fallingSpeed` 的写入值从 `0.0f` 改为 `GRAV_COMP = 1.333f`（抵消游戏每帧加的重力冲量）。实测（18:46，雪地，pid 1598）悬停时 `dev=0.000 flk=0/0`（v42 为 -0.051/59）→ 游戏不再把 y 拉下去，抖动消失；上升/下降中 `dev=±0.051` 只是 flyY 每圈步进（8.5 ms × 6 m/s）的滞后，不是抖动。
+- **v50 相机**：软同步每 16 ms 只在 `|gap|>0.6` 时 `set_cam_y(camY)` 一步，但游戏相机每帧把 y 写回 → 无效（gap 一直 -9.67）。
+- **v51 相机接管**（最终版）：`|want-camY| <= 0.6 m` 时完全交给游戏相机；一旦超过 0.6 m（游戏相机停止跟竖直）就进入 `camTake`：以自身 `camY` 从当前相机 y 出发，每圈最多 8 m/s 追 `want = flyY + camOffY`，`set_cam_y(camY)`。日志 `FLY camsoft on off=..` / `FLY camtake gap=.. cam=.. want=..` / `FLY camtake cam=.. want=.. gap=0.00`。
+- **v51 实测**（18:50--18:51，雪地，pid 15928）：0 开 → 空格 3.5 s：flyY 189.9→210.5，cam 原生跟随（camMinusFly 1.38--1.42）→ 悬停 dev 0.000 → Ctrl 3.2 s 下降到 192.9：18:50:59.824 `camsoft gap=-0.61` 触发 `camtake`，此后 cam=want、gap=0.00（camMinusFly 1.57）→ 空格 2.5 s 升到 206.3（同样 gap 0.00）→ W+空格 1.5 s 同时：y 持续 +6 m/s、x/z 沿 fwdXZ (0.443,-0.897) 6 m/s → 0 关：落回地面，角色正常（截图 shot_v51_d_landed.png）。
+- **文件**：`newdbg51.dll` 543210 B，MD5 `66F0D725E4B3907E282C71272A76D078`，已部署 `游戏安装目录\dbghelp.dll`；`newdbg50.dll` DC936C0D22B4D1A4F6E292D2097450C2（中间版）。源码 `il2cpp_freemove.cpp` = v42true + read_mode→dir + GRAV_COMP + camtake；`sweep_tramp.S`、`proxy_dbghelp.cpp` 未改。
+
+---
+
+### 5.14 newdbg52：v42 线 + 只加 GRAV_COMP，不碰相机
+
+- **背景**：v51 的相机接管（每圈 get_cam_pos + set_cam_y，118 次/秒的 runtime_invoke）导致画面抽搐、y 出现 0.15–0.21 m 掉点（fs=-5.717），用户反馈「角色没法接着上升、相机抽搐」。19:42 退回 v42f 后用户同意再试最保守方案。
+- **做法**：以 `il2cpp_freemove.v42true.cpp` 为底（= v42 源码），只做两处改动：① `read_mode()` 空文件时默认 `"dir"`（不依赖 mode 文件）；② `fallingSpeed` 写入值 `0.0f` → `GRAV_COMP 1.333f`。**没有任何相机代码**（无 set_cam_y / camtake / camlock；源码确认 set_cam_y、camtake 均不存在），sweep_tramp.S / proxy_dbghelp.cpp 未动。源码另存 `il2cpp_freemove.v52.cpp`，v51 源码存 `il2cpp_freemove.v51.bak.cpp`。
+- **构建**：`g++ -std=c++17 -O2 -shared -static -o newdbg52.dll il2cpp_freemove.cpp sweep_tramp.S proxy_dbghelp.cpp -lwinmm -Wl,--kill-at` → 541526 B，MD5 `EDCFF5E7D484BD82606BE2C9FD537B34`；部署后无 mode 文件也正常（日志 mode=dir、PATCH-JMP、fly thread started，pid 12692）。
+- **实测 20:36**（雪地，toggle 20:36:07.5，start y=190.32）：
+  - 空格 3.5 s：flyY 190.32→210.83（+20.5 m，6 m/s），**相机原生跟随** `camMinusFly 1.40–1.45`；
+  - 松开悬停：`dev=0.000 flk=0/0`，cam 正常落到 2.03；
+  - 左 Ctrl 2.5 s：flyY 210.83→195.73 下降 ✓，相机跟随 `camMinusFly 2.66–2.72`；
+  - W+空格 1.5 s 同时：y 195.7→204.7 持续上升，x/z 沿镜头前向 (-0.89,-0.455) 移动，camMinusFly 1.34–1.40；
+  - 20:36:29.111 按 0 关闭 → 落回地面 (y=189.6)，进程正常。
+- **结论**：抖动（悬停 5 cm@117Hz）已由 GRAV_COMP 消除；相机在本次测试中上升/下降都跟得上（v42 原生行为），没有任何相机写入。v51 的相机接管已废弃。
+
+---
+
+### 5.15 newdbg53：回到 v33 路线
+
+- 用户提出：v33 相机平滑来自「不写 tele 标志、不动状态」；不要在 v42/v47 上继续修补，回 v33 只伪造向下探测命中，再单独查“偶尔一小段就上不去”。
+- 源码 = `il2cpp_freemove.v33.bak.cpp` + 三处改动：`read_mode` 默认 `dir`（无需 mode 文件）；`GRAV_COMP 1.333f` 代替 `fallingSpeed=0`（修 0.05m 抖动）；每 500ms 加一行 `FLY vis camMinusFly` 诊断（`get_cam_pos`）。补定义 `g_dbg_origeax`（sweep_tramp.S v38 后引用）。
+- 不含：tele/softTele 写、getter 补丁、camera transform 写入。sweep_tramp.S 保持 v31 强制命中。
+- 构建 `newdbg53.dll` 540904 B，MD5 `14F5C6FB349975EB121A5E3B1D56486D`，部署到 `游戏安装目录\dbghelp.dll`，删 mode 文件后经启动器进入雪地图。
+- 实测（20:43–20:44，pid 23800）：0 开 → 空格 3.5s flyY 190.2→210.8（+20.6m），camMinusFly 1.43–1.61 → 悬停 2.02，`dev=0.000`；再空格 6s 到 246.9；Ctrl 3s 降到 228.8（camMinusFly 2.3→2.8→2.35）；W+空格 2s：flyY 228.8→240.9 沿 fwd (-0.64,-0.77)；再空格 10s 到 ~294（camMinusFly 1.36–1.52）；0 关 → 落回 189.7。测试期间相机一直跟随、无 camtake/camsoft 代码。
+- 待观察：用户报告的“偶尔飞一小段再往上飞就飞不上去”本轮未复现；下次复现看 `FLY vis camMinusFly` 是否变大（变大=相机不跟随）。
+
+---
+
+### 5.16 newdbg54：修切换角色后失效
+
+- 现象：v53 里切换干员（Q）之后按 0 无效 / 自由移动失效。
+- 日志：20:46:49.525 之后一直没有 `FLY toggled` 行（flag 停在 0，fly 线程 112–115/s 仍在跑）→ ① `0` 的检测用的是 `GetAsyncKeyState & 1`（低位 = 自上次调用以来按过），会被同进程其它调用者吃掉；② v33 旧源里带 v34 的 `cached_is_player()` 记忆化但没有 v42 的清缓存 → 切换后新干员的 MovementComponent 沿用旧判定（非玩家），`pick_player_from_seen` 仍返回旧对象。
+- 改动（在 v53 源上）：
+  1. `key0_edge()`：用 `GetAsyncKeyState('0'|VK_NUMPAD0) & 0x8000`（当前按下）加自己的边沿锁存；`if (key0_edge())` 替换原低位判断。
+  2. toggle 与每秒 repick 里调用 `pick_player_from_seen` 之前 `g_ip_n = 0;` 清空 isPlayerControlled 记忆化（与 v42 相同）。
+- 构建 newdbg54.dll 540944 B，MD5 `227AFE12D73825828C95957B863058C7`，部署到 `游戏安装目录\dbghelp.dll`，启动器进雪地图。
+- 实测：20:53 按 0 → `FLY toggled -> 1`（me=0），W 点按 → `FLY player self=0fccd55a80`，空格 2s flyY 189.5→201.5 相机 camMinusFly 1.44–1.77；
+  20:54:28 按 Q 切到白毛干员 → 20:54:32 按 0 → `FLY pick self=0fccd55540`、`FLY toggled -> 1 (g_player_self=104cc36a80)`，空格 1.5s → flyY 189.67→198.78、相机跟随、截图显示新干员悬空；
+  20:55:00 自由移动中按 Q → 1 秒后 `FLY repick self=104cc36a80 dist=4.11 (old=0fccd55540)` → `FLY start y=198.78`，继续悬停（dev=0.000），截图显示金发干员悬空在冰锥下。
+
+---
+
+### 5.17 newdbg55：下降失效的真正原因——右 Ctrl 没被识别 + Space/Ctrl 同按抵消
+
+- **用户现象**：按左/右 Ctrl 下降经常没反应（"只能上升不能下降"）；并回忆上一次"只按 Ctrl 没按空格"时也不行。
+- **日志证据**（v54 会话，21:59:54–22:11:00，共 1047 条 `FLY mon` 采样）：
+  - `up=0 down=1` 的采样里 flyY 全都以约 6 m/s 下降（例 22:00:04.19→05.69：211.7→204.3；22:09:41.81→44.31：247.5→232.9）。
+  - 只有 10 条 `down=1` 采样没有下降，且**前一条采样都是 `up=1`**（即 Space 仍被判为按住），例如 22:09:37.31（prev up=1）flyY 不降；22:09:44.31 出现 `up=1 down=1` 同按；22:10:22.36 `up=1 down=1`。
+  - 结论：**左 Ctrl 单按一直有效**；失效发生在 ① Space 未松开时又按 Ctrl（`+6*dt` 与 `-6*dt` 互相抵消）② 按的是右 Ctrl（v54 只检查 `VK_LCONTROL`，右 Ctrl 完全没被读取，于是只有 Space 生效 → 只能上升）。
+- **改动**（`il2cpp_freemove.cpp` fly_thread，两处）：
+  ```cpp
+  bool up   = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
+  bool down = ((GetAsyncKeyState(VK_LCONTROL) | GetAsyncKeyState(VK_RCONTROL)) & 0x8000) != 0;
+  if (down)      flyY -= 6.0f * dt;   // Ctrl 优先
+  else if (up)   flyY += 6.0f * dt;
+  ```
+- **构建**：`newdbg55.dll` 540944 B，MD5 `27F6685D8150373AE717DA6E0D4A150C`，部署到 游戏安装目录\dbghelp.dll（经启动器重启）。
+- **实测（22:14，绿发角色 pos≈(-622,238,653)）**：
+  - 0 开 → 空格 1.5 s：238.54→247.2（6 m/s），camMinusFly 1.45–1.57。
+  - **W + 左 Ctrl 同按 2 s**：y 247.2→236.0（≈5.6 m/s），x/z 沿镜头前向移动约 12 m，camMinusFly 2.4–3.0。
+  - **右 Ctrl** 1.2 s：`down=1`，227.76→221.74。
+  - **空格 + 左 Ctrl 同按 1 s**：`up=1 down=1`，218.23→215.22（下降优先）。
+- 源码备份：`il2cpp_freemove.v54.cpp`（v55 修改前）。
+
+---
+
+### 5.18 newdbg56 / newdbg57：浮空自走与升降失灵——游戏自带着地移动在抢角色
+
+- **用户现象**：浮空状态下在某些特定位置角色会自己移动；自己移动的时候上升/下降失灵。
+- **来源分析**（v55 日志，会话从 22:11:33 起）：
+  - 跳板对向下探测的强制命中（point=logicPos.y−0.01、distance=0、ret=1）让游戏始终认为角色“着地”，于是**游戏自己的着地移动（行走/地面的速度与摩擦/斜坡与光滑地面滑动）也在驱动角色**；我们的 WASD 只是额外再加 6 m/s。
+  - 证据：按住 W 自由移动时由 `FLY move` 行位置算出的水平速度 —— 22:08:17–19 段 14–18 m/s；22:33:05–08 段 12.8 m/s（单步最大 28 m/s）；而我们的代码每圈只加 ±6·dt → 只有 6 m/s。v57 之前没有任何“像 6 m/s 那样干净”的时段。
+  - 松开 W 后游戏自身速度残留（光滑地面/斜坡上更久）→ 角色“自己移动”；游戏自身的移动积分每帧回写位置（含 y），与 fly_thread 每 8 ms 钉 m_logicPos.y 抢写 → 竖直控制时灵时不灵。
+  - 同期还有两种噪声也造成失灵假象：Space 按下时游戏跳跃冲量（fs=+11.628，curY 短暂高于 flyY 0.2–0.8 m）、FLY lag（22:18:49 dt=548ms、22:32:17 dt=917ms 等线程停顿）。
+- **v56（中间版，已弃）**：在 fly_thread 每圈写 `<blockGroundedMove>k__BackingField`(0x398)=1；dir 分支 `find_field_off` 查找并打 `blockGroundedMove off=0x398`。实测按住 W 水平速度变 6.02 m/s、松开后 hs=0.00、升降正常；但原值只在 toggle-on 时记录，第一次开飞时 me 还是空指针没记录 → 关飞后字段残留 1，落地后走不动。`newdbg56.dll` 542264 B MD5 `A6B80FA6C90A0E72438D42BD8308F28E`。
+- **v57**：把原值的保存/还原改成按对象跟踪：
+  ```cpp
+  static size_t g_blockground_off = (size_t)-1; static unsigned char g_blockground_orig = 0;
+  static int g_blockground_saved = 0; static void* g_blockground_me = nullptr;
+  // 循环内：
+  if (g_blockground_off != (size_t)-1) {
+      if (g_blockground_me != me) {           // 新对象（首次或 repick 换人）
+          if (g_blockground_me && g_blockground_saved) *(unsigned char*)((char*)g_blockground_me + g_blockground_off) = g_blockground_orig;
+          g_blockground_me = me; g_blockground_orig = *(unsigned char*)((char*)me + g_blockground_off); g_blockground_saved = 1;
+          logf("v57: blockGroundedMove save me=%p orig=%d off=0x%zx", me, (int)g_blockground_orig, g_blockground_off);
+      }
+      *(unsigned char*)((char*)me + g_blockground_off) = 1;
+  }
+  // toggle-off：
+  if (g_blockground_off != (size_t)-1 && g_blockground_me && g_blockground_saved) *(unsigned char*)((char*)g_blockground_me + g_blockground_off) = g_blockground_orig;
+  g_blockground_me = nullptr; g_blockground_saved = 0;
+  ```
+  另在 `FLY mon` 末尾加 `px=%.2f pz=%.2f hs=%.2f`（逻辑坐标 x/z 与 0.5 s 间隔的平均水平速度，用于直接量“有没有自己动”）。
+- **实测（22:40，pid 13960，位置≈(-1627,205,-1825)）**：
+  - `v57: blockGroundedMove save me=106040fa80 orig=0 off=0x398`。
+  - 0 开 + 按住 W 2 s：`hs=6.02/6.03 m/s`，`px/pz` 沿镜头前向 (−0.11,−0.99) 走（只有我们自己的 6 m/s）。
+  - 松开 W：0.5 s 内 `hs=1.72`（该采样窗前半段还按着）→ `hs=0.00`；之后 22:40:24.99–28.49 共 8 个采样 `px=-1624.51 pz=-1850.14` 完全不动 → 无自走。
+  - 悬停中 Space 1.2 s：flyY 205.23→212.47（+7.2，6 m/s），curY==flyY，相机 camMinusFly 1.9–2.0；Ctrl 1.2 s：212.47→205.18（−7.2，6 m/s）。
+  - 按 0 关：正常下落着地（高度 205.3），游戏仍可正常操作；再按 0 开飞 W+Space：`hs` 6.0、y 205.3→214.3（水平+上升同时 ✓）。
+  - 着地后地面移动（S / D 各 1.5 s）位置正常变化约 2.5 m（该处是台阶/坡面，速度按地形而定）。
+- **构建**：`newdbg57.dll` 542304 B，MD5 `6C4D053BD00320ACBD9DCBF0C37781D6`，部署到 游戏安装目录\dbghelp.dll（经启动器重启）。源码备份 `il2cpp_freemove.v55.cpp`（v56 之前）；`sweep_tramp.S` 未改。构建命令不变（g++ -std=c++17 -O2 -shared -static -o newdbgNN.dll il2cpp_freemove.cpp sweep_tramp.S proxy_dbghelp.cpp -lwinmm -Wl,--kill-at）。
+
+---
+
+### 5.19 newdbg58：撤销 v56/v57，回到 v55 + 自己全权掌控三轴位置
+
+- 用户 m05031：「飞到天上之后还是会滑动，飞到天上滑动了之后，上升和下降又失灵了。」；用户 m05036：「上一版的修改是没用的，你可以撤销上一版修改，再重新做。」
+- 复查 v57 日志（22:44:46–22:46:03，pos≈(-67→-15, 1.39, -10→0) 的室内/低空区）：
+  - 22:45:08 Ctrl 下降到 flyY=-0.093 → -2.436（钻到地面 y=1.39 以下）；22:45:11 起向上，`camMinusFly` 由 +0.26 → -2.67 → -18.6（相机停在 y≈4.5–5.4 不跟）。
+  - 22:45:12.3–16 无按键但 `hs` 恒定 ~2.00 m/s（方向 (-0.85,+0.53)），og/zr 各 +15/0.5 s（≈60 sweep/s）、dy=-0.142；期间 down=1 时 flyY 15.1→12.1、up=1 时 16.07→22.03（数值上竖直写入仍生效）。
+  - 结论：`blockGroundedMove=1` 只在普通地面有效，该状态游戏仍经别的路径移动角色并让相机停跟；要彻底杜绝自走，必须自己持有水平坐标。
+- 撤销：`il2cpp_freemove.cpp` 从 `il2cpp_freemove.v55.cpp` 还原（v57 源存 `il2cpp_freemove.v57.cpp`）。
+- v58 改动（在 v55 源上）：
+  1. `fly_thread` 顶部加 `float flyX = 0, flyZ = 0; bool haveXZ = false;`；toggle-on 与 repick（best!=me）处 `haveXZ = false;`。
+  2. `if (!haveY) { flyY = pos[1]; … }` 之后加 `if (!haveXZ) { flyX = pos[0]; flyZ = pos[2]; haveXZ = true; logf("FLY start xz=%.2f,%.2f", flyX, flyZ); }`。
+  3. WASD 块：`pos[0] += dx*6*dt; pos[2] += dz*6*dt;` → `flyX += dx*6*dt; flyZ += dz*6*dt;`；`FLY move` 的 pos 打印改用 `flyX, flyY, flyZ`。
+  4. 写回处：`pos[0] = flyX; pos[1] = flyY; pos[2] = flyZ;`（一次写三轴）。
+  5. 水平漂移诊断：写前读 `curXBefore/curZBefore`，与 flyX/flyZ 差 >0.30 m 时 300 ms 限频打 `FLY xzdip cur=%.2f,%.2f fly=%.2f,%.2f diff=%.2f up=%d down=%d`。
+  6. `FLY mon` 行尾加 `px=%.2f pz=%.2f`（本圈写前读到的逻辑坐标 x/z）。
+  7. 其余同 v55：sweep 向下强制命中；每 8 ms 钉 y；`fallingSpeed=GRAV_COMP(+1.333)`；`coyote=0.5`；不写 tele/softtele；不碰相机；不写 blockGroundedMove；key0_edge；`g_ip_n=0` 清缓存；`down = LCtrl|RCtrl` 且 Ctrl 优先于 Space。
+- 构建：`newdbg58.dll` 542013 B，MD5 `489F3D3A57CC67DDD00ADD75449073D4`；部署到 游戏安装目录\dbghelp.dll（经启动器重启，pid 4516，fly thread tid 6804）。
+- 实测（22:50–22:53，室内基地 y≈1.05–1.86，v57 曾滑动的同一区域）：
+  - 0 开 → Space 2 s：flyY 1.05→13.13（6 m/s），`camMinusFly` 1.13–1.72；悬停 2.5 s 不动。
+  - D 0.9 s：px/pz (−10.50,6.10)→(−14.72,2.57)（沿镜头右向），松开后悬停 ~14 s，px/pz 仅 ±0.03 m 微抖，无 `FLY xzdip` 行。
+  - Ctrl 1.2 s：15.52→8.28；Space 1.2 s：8.29→15.52；Ctrl 1.5 s →1.86（地面）。
+  - W+Space 1.5 s：y 8.28→17.29 同时 px/pz (−8.92,5.32)→(−3.14,−1.60)，`FLY move dir=(0.64,−0.77)` 与 fwdXZ 一致；相机 camMinusFly 1.05–1.30。
+  - 0 关闭：落地 y=1.1，flag=0，游戏正常。
+- 文件：源码 `il2cpp_freemove.cpp`（= v58，备份 `il2cpp_freemove.v58.cpp`、`il2cpp_freemove.v57.cpp`（弃用）、`il2cpp_freemove.v55.cpp`）。
+- 备注：多日日志无日期，同 `HH:MM:SS` 的旧会话行会混入当天过滤结果（如 tid 21328/13688 的旧 FLY rate 行），判断当天会话要按最后一个 `fly thread started` 行号之后的 tid 过滤。
+
+---
+
+### 5.20 newdbg59：按住 Shift 自由移动加速到 30 m/s
+
+- 用户需求：自由移动时按住 Shift → 速度提升到 30 m/s；松开恢复之前速度（6 m/s）。
+- 改动（在 v58 源上，`il2cpp_freemove.cpp`）：
+  - `fly_thread` 每圈读取：`bool boost = ((GetAsyncKeyState(VK_LSHIFT) | GetAsyncKeyState(VK_RSHIFT)) & 0x8000) != 0; float fspd = boost ? 30.0f : 6.0f;`（左/右 Shift 都认）。
+  - 竖直：`if (down) flyY -= fspd * dt; else if (up) flyY += fspd * dt;`
+  - 水平：`flyX += dx * fspd * dt; flyZ += dz * fspd * dt;`
+  - 日志：`FLY mon` 行尾加 `boost=%d spd=%.0f`；`FLY move` 行尾加 `spd=%.0f`。
+  - 其余同 v58：sweep 向下强制命中、每 8 ms 钉三轴（flyX/flyY/flyZ）、fallingSpeed=GRAV_COMP(+1.333)、coyote=0.5、不写 tele/不碰相机/不写 blockGroundedMove、key0_edge、切人清缓存、Ctrl 优先于 Space。
+- 构建：`newdbg59.dll` 542013 B，MD5 `F39ED1421FCE80333F7C09548EEBB7E9`；部署到 游戏安装目录\dbghelp.dll，经启动器重启（pid 2736）。
+- 实测（23:02–23:03，雪地 pos≈(-1535.8,173.1,-1899.1)）：
+  - 0 开（pick me=1066c74a80 dist=4.12，start y=173.09）→ Shift+Space 1.0 s：flyY 173.09→203.45（boost=1 spd=30，约 30.4 m/s），camMinusFly 0.62–0.73；松开停 203.45。
+  - Space 单独 1.0 s：203.45→209.47（6.0 m/s，boost=0）。
+  - Shift+W 1.0 s：px/pz (−1535.7,−1899.4)→(−1521.1,−1923.3)（≈27.6 m），`FLY move ... spd=30` 方向与 fwdXZ (0.519,−0.855) 一致；松开即停。
+  - Shift+左Ctrl 0.8 s：209.47→185.26（≈30 m/s）；松开悬停 185.26 不动；按 0 关闭落地正常。
+- 文件：`il2cpp_freemove.cpp`（v59），备份 `il2cpp_freemove.v58.cpp`、`il2cpp_freemove.v59.cpp`。
+
+---
+
+### 5.21 newdbg60：回 v42 线 + 三轴钉 + Shift 加速，修 v59 抖动与升降失效
+
+- **用户反馈**（m05130）：「为什么这一版自由移动之后画面会抖动，然后上升和下降直接失效？」
+- **v59 日志证据**：
+  - 悬停时每 ~0.3 s 出现 `FLY dip curY=200.3xx flyY=200.482 diff=0.15–0.21 up=0 down=0`，`FLY mon` 交替 `fs=-4.6~-5.5 dev=-0.13~-0.16 flk=0/16` → 游戏每帧把 y 拉低 0.15–0.2 m，与我们的写回互抢 → 画面抖动。
+  - W 自由移动时 `FLY xzdip ... diff=0.30–0.54` → 游戏自身着地/水平移动也在写 x/z。
+  - 23:05:00 起 `FLY vis camMinusFly` 从 2.3 掉到 -21 → -25.4（相机停在 179 不再跟 y）→ 观感上升下降失效。
+  - 原因：v58/v59 基于 v33 线「不写 teleportedThisFrame 标志」，游戏在部分位置判角色非着地后相机不跟竖直；且没有让游戏重同步 root。
+- **v60 改动**（基于 `il2cpp_freemove.v52.cpp` = v42 线 + GRAV_COMP + read_mode 默认 dir）：
+  1. `key0_edge()`：`GetAsyncKeyState('0'|VK_NUMPAD0) & 0x8000` + 自己的边沿锁存（沿用 v54 修法，避免低位被吃）。
+  2. 自己钉 X/Z：`flyX/flyZ/haveXZ`，WASD 改 `flyX += dx*fspd*dt; flyZ += dz*fspd*dt;`，每圈写回 `pos[0]=flyX; pos[1]=flyY; pos[2]=flyZ;`。
+  3. 保留 v42 线每圈写 `teleportedThisFrame`(0x3bd) 与 `softTeleportedThisFrame`(0x3be) = 1，让游戏把 root/视觉/相机重同步到 logicPos；保留 `GRAV_COMP`（fallingSpeed 写 +1.333）。
+  4. 沿用 v55：左/右 Ctrl 都算下降，下降优先于 Space；v59：Shift（L/R）= 30 m/s，否则 6 m/s。
+  5. 新增诊断 `FLY xzdip`（cur 与 fly 差 >0.30 m 时限频 300 ms 打）；`FLY mon` 行尾加 `px=%.2f pz=%.2f boost=%d spd=%.0f`；`FLY move` 加 `spd=%.0f`。
+- **构建**：`newdbg60.dll` 542635 B，MD5 `41164F49A36F105A1707EE0D440CE43B`（`g++ -std=c++17 -O2 -shared -static -o newdbg60.dll il2cpp_freemove.cpp sweep_tramp.S proxy_dbghelp.cpp -lwinmm -Wl,--kill-at`）；已部署为 `游戏安装目录\dbghelp.dll`（mode 文件已删，默认 dir）。
+- **实测**（23:09–23:10，雪地 pos≈(-1526,173,-1886)，pid 13488）：
+  - 0 开 → `FLY toggled -> 1`，`FLY start y=173.56`、`FLY start xz=-1526.15,-1886.00`；空格 2 s：flyY 173.56→185.16（6.0 m/s），camMinusFly 1.79→1.45→1.52→1.81 平滑跟随。
+  - 悬停 1.5 s：`curY==flyY`、`dev=0.000 flk=0/0`，相机 2.08 稳定。
+  - 左 Ctrl 2 s：185.16→173.15（≈6 m/s），camMinusFly 2.75→2.72→2.18。
+  - W+空格 1.5 s：y 173.2→182.2 且 xz 沿 fwdXZ (0.161,0.987) 前进，camMinusFly 1.28–1.94。
+  - Shift+空格 1 s：182.21→212.68（≈30.5 m/s，boost=1 spd=30），相机跟随（0.69–1.82）；松开后悬停 `dev=0.000 flk=0/0` 稳在 212.678。
+  - 低空测试：Ctrl 降到 175.13 悬停 1.5 s `dev=0.000 flk=0/0`，贴地 W 2.5 s xz 前进、y 恒 175.128、camMinusFly 2.00–2.08；全程无 `FLY dip`、无 `FLY xzdip`（除 Shift 加速时每圈 30*dt 的步进差 0.26）、无 FLY lag。
+- **热键**：`0` 开关；`空格` 上升、`左/右 Ctrl` 下降（同时按住时 Ctrl 优先）；`WASD` 水平（沿镜头朝向）；`Shift` 加速 30 m/s；松开悬停。
 ---
 
 ## 6. 踩坑与经验清单
@@ -696,236 +966,3 @@ if (g_softtele_off != (size_t)-1) *(unsigned char*)((char*)me + g_softtele_off) 
 - 本项目仅用于个人学习（逆向 / IL2CPP / Windows 注入技术研究），仅面向离线 / 单机环境；不得用于商业牟利、破坏他人游戏体验或绕过付费。
 - 修改在线游戏客户端 / 注入代码可能违反游戏用户协议并导致封号；相关风险由使用者自负。
 - 游戏更新后偏移与符号可能失效；本文档记录的偏移只对应版本 `CN_WIN_REL_1.7.2_C11793826_E11611325`。
-
----
-
-## 2026-12-31 补记：v48（未采用，已回滚 v42）
-
-- 用户反馈 v47：上升 OK，但下降时相机不跟（camMinusFly 冲到 -16~-32）、角色下方没有真实地面时升降失灵。
-- v48 尝试：v47 基础上，下降（LCtrl）或 fs<-5 时临时写 tele/softtele 标志拉相机；实测无效（air getter 补丁 + tele 标志冲突，相机连上升都不跟，camMinusFly -12.67）。
-- 已回滚部署 newdbg42.dll（MD5 A1E2CB013AA2B7181D7260FFC7541DD5，541526 B）。v47 的平滑相机方案保留在 newdbg47.dll。
----
-
-## 2026-12-31 17:40 补记：v42d（默认模式固定为 dir）
-
-- 现象：游戏校验完整性后 %TEMP%\endfield_noclip.mode 被清掉，DLL 的 read_mode() 默认回退到 "layers"，旧模式不启自由移动线程 → 按 0 无效。
-- v42d：在 v42 源码（il2cpp_freemove.v43.bak.cpp）基础上把 read_mode() 改为固定返回 "dir"，不再依赖临时模式文件。
-- 产物：newdbg42d.dll（541574 B，MD5 FC04489DA1FE5D4D85A05647F5B4A77B），已部署为游戏目录 dbghelp.dll；其它逻辑与 v42 完全相同（每帧写 tele/softtele 标志、无 getter 补丁）。
-- 实测：删除 mode 文件后启动，日志 mode=dir、PATCH-JMP、fly thread started；0 + 空格 1.2s：flyY 189.52→196.76、悬停 curY==flyY，0 关闭正常。
-
----
-
-### 2026-12-31 18:05 — 备份错位修正：newdbg42d 其实是 v43，已重编真正的 v42（newdbg42f）
-
-- 17:36 编 `newdbg42d.dll` 时用的是 `il2cpp_freemove.v43.bak.cpp`（23:47:17 存），但该备份是在 `patch_v43.py` 改完之后才拷的：里面是 **v43** 的「只写 softTeleportedThisFrame」，而不是 v42 的「teleportedThisFrame + softTeleportedThisFrame 都写」。
-  表现就是用户报的「水平移动 + 上升/下降 同时按之后，后面升/降不灵」，所以 42d 不是 v42。
-- 真正的 v42 源码 = `il2cpp_freemove.v41.bak.cpp`（v41 状态，存于 22:39:22，含 v41 两标志都写）+ `patch_v42.py` 的两处 `g_ip_n = 0;`（`make_v42true.py` 生成 `il2cpp_freemove.v42true.cpp`）。
-  用它 + 原文件名 `il2cpp_freemove.cpp` + 原构建命令重编 → 541526 B，与原 `newdbg42.dll` 逐字节只差 8 字节（PE 头 TimeDateStamp@0x88），代码完全一致 → **v41.bak + patch_v42 就是 v42 的原始源码**。
-- 最终版 `newdbg42f.dll`（541574 B，MD5 `8C9C3FAC8265D1A96B62BB511939100D`）= v42 原始源码 + `read_mode()` 恒返回 "dir"（不再依赖 `%TEMP%\endfield_noclip.mode`）。
-- 实测 18:10（进世界 y=173.15）：0 开 → W+空格 同时 1.55 s：flyY 173.15→187.13（camMinusFly 0.5~1.5，相机跟随）→ 松开 W → 再空格 1.2 s：187.13→194.32 → 左Ctrl 1 s：194.32→188.30 悬停稳定；WASD 水平 6 m/s 正常。
-- 备份：`newdbg42.a1e2.orig.dll`（原 newdbg42.dll 原件，A1E2CB01…）；`il2cpp_freemove.v43dbad.bak.cpp`（v43 源码）；`il2cpp_freemove.v42true.cpp`（v42 源码，未改 read_mode）；当前 `il2cpp_freemove.cpp` = v42 + read_mode→dir。
-
-
----
-
-## 12. 2026-12-31 补记：newdbg49（基于 v42：相机纵向锁定）
-
-- **用户反馈**（m04129）：以第 42 版为基础修「水平移动 + 竖直移动同时用时，之后竖直移动失效」；认为 v42 相机没问题。
-- **实测定位**（v42f / 源码 = 真 v42 + read_mode 默认 dir）：自由移动中 `flyY`（m_logicPos.y）以 6 m/s 正常上升、WASD 水平位移也正常，
-  但 `Camera.main.transform.position.y` 只跟一小段就停住（例：18:19 测试 flyY 173.15→209.2，相机停在 178.9，camMinusFly 到 −30；
-  角色碰撞体 transform 仍跟 flyY）。即「上不去」是**相机不再跟竖直**，角色本身在升。游戏这套相机只在角色「着地」时才跟 y。
-- **修法（不动 v41/v42 的双 tele 标志、不动自实现的镜头相对 WASD）**：`fly_thread` 里 flying 时每圈若 `|camY − (flyY+camOffY)| > 0.02`
-  就调 `UnityEngine.Transform.set_position`（il2cpp_runtime_invoke，值类型参数传 `float v[3]` 指针）把主相机 y 钉到 `flyY + camOffY`。
-  `camOffY` 在每次按 0 开启时实测（camY − flyY，限 0.5–6.0，否则用 2.24 默认）；关闭 0 后不再写相机，恢复游戏自身相机。
-  启动日志 `DIAG api: ... setPos=...`；运行日志 `FLY camlock on off=1.62` / `FLY camlock want=.. cam=.. ok=1`。
-- **实测**（18:26，蘑菇图，pid 14812）：0 开 → 按住空格 2.6 s + W 2.2 s + Ctrl 1.5 s：flyY 173.01→210.8（+37.8 m），
-  `camMinusFly` 全程 1.62 不变（相机紧跟），W 时 pos x/z 沿 fwdXZ 移动同时 y 持续上升；空格+Ctrl 同按互相抵消（6−6=0，原逻辑）；
-  按 0 关后角色落回 173.3，相机回到 175.3（正常）。
-- **文件**：`newdbg49.dll` 542698 B，MD5 `B3FF53D3AADEFF1A0A74C41A810646E9`，已部署为 `游戏安装目录\dbghelp.dll`；
-  源码 `il2cpp_freemove.cpp`（v42true + read_mode→dir + v49 camlock）、`sweep_tramp.S`、`proxy_dbghelp.cpp`。
-  备份：`il2cpp_freemove.v42f.bak.cpp`。
-
-
----
-
-## 13. 2026-12-31 18:43--18:52 补记：newdbg50 / newdbg51（竖直抖动修复 + 相机软接管）
-
-- **用户反馈**（m04255 / m04258）：v42 竖直自由移动时角色会上下抖动，要求一并修掉。
-- **抖动根因**：`fly_thread`（117 Hz）每圈把 `m_logicPos.y` 钉回 `flyY`，而游戏自己的 movement tick 在间隙里加一次重力（`fallingSpeed` ≈ -1.333 每 tick）并用它积分 y，把 y 拉下约 0.05 m。两个写入者互斗 → y 在 `flyY` 与 `flyY-0.05` 间高频抖（日志 `dev=-0.051 flk=0/59`）。
-- **v50 抖动修复**：把 `fallingSpeed` 的写入值从 `0.0f` 改为 `GRAV_COMP = 1.333f`（抵消游戏每帧加的重力冲量）。实测（18:46，雪地，pid 1598）悬停时 `dev=0.000 flk=0/0`（v42 为 -0.051/59）→ 游戏不再把 y 拉下去，抖动消失；上升/下降中 `dev=±0.051` 只是 flyY 每圈步进（8.5 ms × 6 m/s）的滞后，不是抖动。
-- **v50 相机**：软同步每 16 ms 只在 `|gap|>0.6` 时 `set_cam_y(camY)` 一步，但游戏相机每帧把 y 写回 → 无效（gap 一直 -9.67）。
-- **v51 相机接管**（最终版）：`|want-camY| <= 0.6 m` 时完全交给游戏相机；一旦超过 0.6 m（游戏相机停止跟竖直）就进入 `camTake`：以自身 `camY` 从当前相机 y 出发，每圈最多 8 m/s 追 `want = flyY + camOffY`，`set_cam_y(camY)`。日志 `FLY camsoft on off=..` / `FLY camtake gap=.. cam=.. want=..` / `FLY camtake cam=.. want=.. gap=0.00`。
-- **v51 实测**（18:50--18:51，雪地，pid 15928）：0 开 → 空格 3.5 s：flyY 189.9→210.5，cam 原生跟随（camMinusFly 1.38--1.42）→ 悬停 dev 0.000 → Ctrl 3.2 s 下降到 192.9：18:50:59.824 `camsoft gap=-0.61` 触发 `camtake`，此后 cam=want、gap=0.00（camMinusFly 1.57）→ 空格 2.5 s 升到 206.3（同样 gap 0.00）→ W+空格 1.5 s 同时：y 持续 +6 m/s、x/z 沿 fwdXZ (0.443,-0.897) 6 m/s → 0 关：落回地面，角色正常（截图 shot_v51_d_landed.png）。
-- **文件**：`newdbg51.dll` 543210 B，MD5 `66F0D725E4B3907E282C71272A76D078`，已部署 `游戏安装目录\dbghelp.dll`；`newdbg50.dll` DC936C0D22B4D1A4F6E292D2097450C2（中间版）。源码 `il2cpp_freemove.cpp` = v42true + read_mode→dir + GRAV_COMP + camtake；`sweep_tramp.S`、`proxy_dbghelp.cpp` 未改。
-
-
----
-
-## 14. 2026-12-31 20:33--20:37 补记：newdbg52（v42 + 只加 GRAV_COMP，不碰相机）
-
-- **背景**：v51 的相机接管（每圈 get_cam_pos + set_cam_y，118 次/秒的 runtime_invoke）导致画面抽搐、y 出现 0.15–0.21 m 掉点（fs=-5.717），用户反馈「角色没法接着上升、相机抽搐」。19:42 退回 v42f 后用户同意再试最保守方案。
-- **做法**：以 `il2cpp_freemove.v42true.cpp` 为底（= v42 源码），只做两处改动：① `read_mode()` 空文件时默认 `"dir"`（不依赖 mode 文件）；② `fallingSpeed` 写入值 `0.0f` → `GRAV_COMP 1.333f`。**没有任何相机代码**（无 set_cam_y / camtake / camlock；源码确认 set_cam_y、camtake 均不存在），sweep_tramp.S / proxy_dbghelp.cpp 未动。源码另存 `il2cpp_freemove.v52.cpp`，v51 源码存 `il2cpp_freemove.v51.bak.cpp`。
-- **构建**：`g++ -std=c++17 -O2 -shared -static -o newdbg52.dll il2cpp_freemove.cpp sweep_tramp.S proxy_dbghelp.cpp -lwinmm -Wl,--kill-at` → 541526 B，MD5 `EDCFF5E7D484BD82606BE2C9FD537B34`；部署后无 mode 文件也正常（日志 mode=dir、PATCH-JMP、fly thread started，pid 12692）。
-- **实测 20:36**（雪地，toggle 20:36:07.5，start y=190.32）：
-  - 空格 3.5 s：flyY 190.32→210.83（+20.5 m，6 m/s），**相机原生跟随** `camMinusFly 1.40–1.45`；
-  - 松开悬停：`dev=0.000 flk=0/0`，cam 正常落到 2.03；
-  - 左 Ctrl 2.5 s：flyY 210.83→195.73 下降 ✓，相机跟随 `camMinusFly 2.66–2.72`；
-  - W+空格 1.5 s 同时：y 195.7→204.7 持续上升，x/z 沿镜头前向 (-0.89,-0.455) 移动，camMinusFly 1.34–1.40；
-  - 20:36:29.111 按 0 关闭 → 落回地面 (y=189.6)，进程正常。
-- **结论**：抖动（悬停 5 cm@117Hz）已由 GRAV_COMP 消除；相机在本次测试中上升/下降都跟得上（v42 原生行为），没有任何相机写入。v51 的相机接管已废弃。
-
----
-
-## 15. newdbg53（2026-12-31 20:40）：回到 v33 路线
-
-- 用户提出：v33 相机平滑来自「不写 tele 标志、不动状态」；不要在 v42/v47 上继续修补，回 v33 只伪造向下探测命中，再单独查“偶尔一小段就上不去”。
-- 源码 = `il2cpp_freemove.v33.bak.cpp` + 三处改动：`read_mode` 默认 `dir`（无需 mode 文件）；`GRAV_COMP 1.333f` 代替 `fallingSpeed=0`（修 0.05m 抖动）；每 500ms 加一行 `FLY vis camMinusFly` 诊断（`get_cam_pos`）。补定义 `g_dbg_origeax`（sweep_tramp.S v38 后引用）。
-- 不含：tele/softTele 写、getter 补丁、camera transform 写入。sweep_tramp.S 保持 v31 强制命中。
-- 构建 `newdbg53.dll` 540904 B，MD5 `14F5C6FB349975EB121A5E3B1D56486D`，部署到 `游戏安装目录\dbghelp.dll`，删 mode 文件后经启动器进入雪地图。
-- 实测（20:43–20:44，pid 23800）：0 开 → 空格 3.5s flyY 190.2→210.8（+20.6m），camMinusFly 1.43–1.61 → 悬停 2.02，`dev=0.000`；再空格 6s 到 246.9；Ctrl 3s 降到 228.8（camMinusFly 2.3→2.8→2.35）；W+空格 2s：flyY 228.8→240.9 沿 fwd (-0.64,-0.77)；再空格 10s 到 ~294（camMinusFly 1.36–1.52）；0 关 → 落回 189.7。测试期间相机一直跟随、无 camtake/camsoft 代码。
-- 待观察：用户报告的“偶尔飞一小段再往上飞就飞不上去”本轮未复现；下次复现看 `FLY vis camMinusFly` 是否变大（变大=相机不跟随）。
-
----
-
-## 16. newdbg54（2026-12-31 20:50）：修“切换角色后失效”
-
-- 现象：v53 里切换干员（Q）之后按 0 无效 / 自由移动失效。
-- 日志：20:46:49.525 之后一直没有 `FLY toggled` 行（flag 停在 0，fly 线程 112–115/s 仍在跑）→ ① `0` 的检测用的是 `GetAsyncKeyState & 1`（低位 = 自上次调用以来按过），会被同进程其它调用者吃掉；② v33 旧源里带 v34 的 `cached_is_player()` 记忆化但没有 v42 的清缓存 → 切换后新干员的 MovementComponent 沿用旧判定（非玩家），`pick_player_from_seen` 仍返回旧对象。
-- 改动（在 v53 源上）：
-  1. `key0_edge()`：用 `GetAsyncKeyState('0'|VK_NUMPAD0) & 0x8000`（当前按下）加自己的边沿锁存；`if (key0_edge())` 替换原低位判断。
-  2. toggle 与每秒 repick 里调用 `pick_player_from_seen` 之前 `g_ip_n = 0;` 清空 isPlayerControlled 记忆化（与 v42 相同）。
-- 构建 newdbg54.dll 540944 B，MD5 `227AFE12D73825828C95957B863058C7`，部署到 `游戏安装目录\dbghelp.dll`，启动器进雪地图。
-- 实测：20:53 按 0 → `FLY toggled -> 1`（me=0），W 点按 → `FLY player self=0fccd55a80`，空格 2s flyY 189.5→201.5 相机 camMinusFly 1.44–1.77；
-  20:54:28 按 Q 切到白毛干员 → 20:54:32 按 0 → `FLY pick self=0fccd55540`、`FLY toggled -> 1 (g_player_self=104cc36a80)`，空格 1.5s → flyY 189.67→198.78、相机跟随、截图显示新干员悬空；
-  20:55:00 自由移动中按 Q → 1 秒后 `FLY repick self=104cc36a80 dist=4.11 (old=0fccd55540)` → `FLY start y=198.78`，继续悬停（dev=0.000），截图显示金发干员悬空在冰锥下。
-
----
-
-## 17. newdbg55（2026-12-31 22:11）：下降失效的真正原因——右 Ctrl 没被识别 + Space/Ctrl 同按抵消
-
-- **用户现象**：按左/右 Ctrl 下降经常没反应（"只能上升不能下降"）；并回忆上一次"只按 Ctrl 没按空格"时也不行。
-- **日志证据**（v54 会话，21:59:54–22:11:00，共 1047 条 `FLY mon` 采样）：
-  - `up=0 down=1` 的采样里 flyY 全都以约 6 m/s 下降（例 22:00:04.19→05.69：211.7→204.3；22:09:41.81→44.31：247.5→232.9）。
-  - 只有 10 条 `down=1` 采样没有下降，且**前一条采样都是 `up=1`**（即 Space 仍被判为按住），例如 22:09:37.31（prev up=1）flyY 不降；22:09:44.31 出现 `up=1 down=1` 同按；22:10:22.36 `up=1 down=1`。
-  - 结论：**左 Ctrl 单按一直有效**；失效发生在 ① Space 未松开时又按 Ctrl（`+6*dt` 与 `-6*dt` 互相抵消）② 按的是右 Ctrl（v54 只检查 `VK_LCONTROL`，右 Ctrl 完全没被读取，于是只有 Space 生效 → 只能上升）。
-- **改动**（`il2cpp_freemove.cpp` fly_thread，两处）：
-  ```cpp
-  bool up   = (GetAsyncKeyState(VK_SPACE) & 0x8000) != 0;
-  bool down = ((GetAsyncKeyState(VK_LCONTROL) | GetAsyncKeyState(VK_RCONTROL)) & 0x8000) != 0;
-  if (down)      flyY -= 6.0f * dt;   // Ctrl 优先
-  else if (up)   flyY += 6.0f * dt;
-  ```
-- **构建**：`newdbg55.dll` 540944 B，MD5 `27F6685D8150373AE717DA6E0D4A150C`，部署到 游戏安装目录\dbghelp.dll（经启动器重启）。
-- **实测（22:14，绿发角色 pos≈(-622,238,653)）**：
-  - 0 开 → 空格 1.5 s：238.54→247.2（6 m/s），camMinusFly 1.45–1.57。
-  - **W + 左 Ctrl 同按 2 s**：y 247.2→236.0（≈5.6 m/s），x/z 沿镜头前向移动约 12 m，camMinusFly 2.4–3.0。
-  - **右 Ctrl** 1.2 s：`down=1`，227.76→221.74。
-  - **空格 + 左 Ctrl 同按 1 s**：`up=1 down=1`，218.23→215.22（下降优先）。
-- 源码备份：`il2cpp_freemove.v54.cpp`（v55 修改前）。
-
----
-
-## 18. newdbg56 / newdbg57（2026-12-31 22:34–22:42）：浮空时“自己移动”+ 升降失灵 = 游戏自带着地移动在抢角色
-
-- **用户现象**：浮空状态下在某些特定位置角色会自己移动；自己移动的时候上升/下降失灵。
-- **来源分析**（v55 日志，会话从 22:11:33 起）：
-  - 跳板对向下探测的强制命中（point=logicPos.y−0.01、distance=0、ret=1）让游戏始终认为角色“着地”，于是**游戏自己的着地移动（行走/地面的速度与摩擦/斜坡与光滑地面滑动）也在驱动角色**；我们的 WASD 只是额外再加 6 m/s。
-  - 证据：按住 W 自由移动时由 `FLY move` 行位置算出的水平速度 —— 22:08:17–19 段 14–18 m/s；22:33:05–08 段 12.8 m/s（单步最大 28 m/s）；而我们的代码每圈只加 ±6·dt → 只有 6 m/s。v57 之前没有任何“像 6 m/s 那样干净”的时段。
-  - 松开 W 后游戏自身速度残留（光滑地面/斜坡上更久）→ 角色“自己移动”；游戏自身的移动积分每帧回写位置（含 y），与 fly_thread 每 8 ms 钉 m_logicPos.y 抢写 → 竖直控制时灵时不灵。
-  - 同期还有两种噪声也造成失灵假象：Space 按下时游戏跳跃冲量（fs=+11.628，curY 短暂高于 flyY 0.2–0.8 m）、FLY lag（22:18:49 dt=548ms、22:32:17 dt=917ms 等线程停顿）。
-- **v56（中间版，已弃）**：在 fly_thread 每圈写 `<blockGroundedMove>k__BackingField`(0x398)=1；dir 分支 `find_field_off` 查找并打 `blockGroundedMove off=0x398`。实测按住 W 水平速度变 6.02 m/s、松开后 hs=0.00、升降正常；但原值只在 toggle-on 时记录，第一次开飞时 me 还是空指针没记录 → 关飞后字段残留 1，落地后走不动。`newdbg56.dll` 542264 B MD5 `A6B80FA6C90A0E72438D42BD8308F28E`。
-- **v57**：把原值的保存/还原改成按对象跟踪：
-  ```cpp
-  static size_t g_blockground_off = (size_t)-1; static unsigned char g_blockground_orig = 0;
-  static int g_blockground_saved = 0; static void* g_blockground_me = nullptr;
-  // 循环内：
-  if (g_blockground_off != (size_t)-1) {
-      if (g_blockground_me != me) {           // 新对象（首次或 repick 换人）
-          if (g_blockground_me && g_blockground_saved) *(unsigned char*)((char*)g_blockground_me + g_blockground_off) = g_blockground_orig;
-          g_blockground_me = me; g_blockground_orig = *(unsigned char*)((char*)me + g_blockground_off); g_blockground_saved = 1;
-          logf("v57: blockGroundedMove save me=%p orig=%d off=0x%zx", me, (int)g_blockground_orig, g_blockground_off);
-      }
-      *(unsigned char*)((char*)me + g_blockground_off) = 1;
-  }
-  // toggle-off：
-  if (g_blockground_off != (size_t)-1 && g_blockground_me && g_blockground_saved) *(unsigned char*)((char*)g_blockground_me + g_blockground_off) = g_blockground_orig;
-  g_blockground_me = nullptr; g_blockground_saved = 0;
-  ```
-  另在 `FLY mon` 末尾加 `px=%.2f pz=%.2f hs=%.2f`（逻辑坐标 x/z 与 0.5 s 间隔的平均水平速度，用于直接量“有没有自己动”）。
-- **实测（22:40，pid 13960，位置≈(-1627,205,-1825)）**：
-  - `v57: blockGroundedMove save me=106040fa80 orig=0 off=0x398`。
-  - 0 开 + 按住 W 2 s：`hs=6.02/6.03 m/s`，`px/pz` 沿镜头前向 (−0.11,−0.99) 走（只有我们自己的 6 m/s）。
-  - 松开 W：0.5 s 内 `hs=1.72`（该采样窗前半段还按着）→ `hs=0.00`；之后 22:40:24.99–28.49 共 8 个采样 `px=-1624.51 pz=-1850.14` 完全不动 → 无自走。
-  - 悬停中 Space 1.2 s：flyY 205.23→212.47（+7.2，6 m/s），curY==flyY，相机 camMinusFly 1.9–2.0；Ctrl 1.2 s：212.47→205.18（−7.2，6 m/s）。
-  - 按 0 关：正常下落着地（高度 205.3），游戏仍可正常操作；再按 0 开飞 W+Space：`hs` 6.0、y 205.3→214.3（水平+上升同时 ✓）。
-  - 着地后地面移动（S / D 各 1.5 s）位置正常变化约 2.5 m（该处是台阶/坡面，速度按地形而定）。
-- **构建**：`newdbg57.dll` 542304 B，MD5 `6C4D053BD00320ACBD9DCBF0C37781D6`，部署到 游戏安装目录\dbghelp.dll（经启动器重启）。源码备份 `il2cpp_freemove.v55.cpp`（v56 之前）；`sweep_tramp.S` 未改。构建命令不变（g++ -std=c++17 -O2 -shared -static -o newdbgNN.dll il2cpp_freemove.cpp sweep_tramp.S proxy_dbghelp.cpp -lwinmm -Wl,--kill-at）。
-
-## 19. newdbg58（2026-12-31 22:48）：撤销 v56/v57，回到 v55 + 自己全权掌控三轴位置
-
-- 用户 m05031：「飞到天上之后还是会滑动，飞到天上滑动了之后，上升和下降又失灵了。」；用户 m05036：「上一版的修改是没用的，你可以撤销上一版修改，再重新做。」
-- 复查 v57 日志（22:44:46–22:46:03，pos≈(-67→-15, 1.39, -10→0) 的室内/低空区）：
-  - 22:45:08 Ctrl 下降到 flyY=-0.093 → -2.436（钻到地面 y=1.39 以下）；22:45:11 起向上，`camMinusFly` 由 +0.26 → -2.67 → -18.6（相机停在 y≈4.5–5.4 不跟）。
-  - 22:45:12.3–16 无按键但 `hs` 恒定 ~2.00 m/s（方向 (-0.85,+0.53)），og/zr 各 +15/0.5 s（≈60 sweep/s）、dy=-0.142；期间 down=1 时 flyY 15.1→12.1、up=1 时 16.07→22.03（数值上竖直写入仍生效）。
-  - 结论：`blockGroundedMove=1` 只在普通地面有效，该状态游戏仍经别的路径移动角色并让相机停跟；要彻底杜绝自走，必须自己持有水平坐标。
-- 撤销：`il2cpp_freemove.cpp` 从 `il2cpp_freemove.v55.cpp` 还原（v57 源存 `il2cpp_freemove.v57.cpp`）。
-- v58 改动（在 v55 源上）：
-  1. `fly_thread` 顶部加 `float flyX = 0, flyZ = 0; bool haveXZ = false;`；toggle-on 与 repick（best!=me）处 `haveXZ = false;`。
-  2. `if (!haveY) { flyY = pos[1]; … }` 之后加 `if (!haveXZ) { flyX = pos[0]; flyZ = pos[2]; haveXZ = true; logf("FLY start xz=%.2f,%.2f", flyX, flyZ); }`。
-  3. WASD 块：`pos[0] += dx*6*dt; pos[2] += dz*6*dt;` → `flyX += dx*6*dt; flyZ += dz*6*dt;`；`FLY move` 的 pos 打印改用 `flyX, flyY, flyZ`。
-  4. 写回处：`pos[0] = flyX; pos[1] = flyY; pos[2] = flyZ;`（一次写三轴）。
-  5. 水平漂移诊断：写前读 `curXBefore/curZBefore`，与 flyX/flyZ 差 >0.30 m 时 300 ms 限频打 `FLY xzdip cur=%.2f,%.2f fly=%.2f,%.2f diff=%.2f up=%d down=%d`。
-  6. `FLY mon` 行尾加 `px=%.2f pz=%.2f`（本圈写前读到的逻辑坐标 x/z）。
-  7. 其余同 v55：sweep 向下强制命中；每 8 ms 钉 y；`fallingSpeed=GRAV_COMP(+1.333)`；`coyote=0.5`；不写 tele/softtele；不碰相机；不写 blockGroundedMove；key0_edge；`g_ip_n=0` 清缓存；`down = LCtrl|RCtrl` 且 Ctrl 优先于 Space。
-- 构建：`newdbg58.dll` 542013 B，MD5 `489F3D3A57CC67DDD00ADD75449073D4`；部署到 游戏安装目录\dbghelp.dll（经启动器重启，pid 4516，fly thread tid 6804）。
-- 实测（22:50–22:53，室内基地 y≈1.05–1.86，v57 曾滑动的同一区域）：
-  - 0 开 → Space 2 s：flyY 1.05→13.13（6 m/s），`camMinusFly` 1.13–1.72；悬停 2.5 s 不动。
-  - D 0.9 s：px/pz (−10.50,6.10)→(−14.72,2.57)（沿镜头右向），松开后悬停 ~14 s，px/pz 仅 ±0.03 m 微抖，无 `FLY xzdip` 行。
-  - Ctrl 1.2 s：15.52→8.28；Space 1.2 s：8.29→15.52；Ctrl 1.5 s →1.86（地面）。
-  - W+Space 1.5 s：y 8.28→17.29 同时 px/pz (−8.92,5.32)→(−3.14,−1.60)，`FLY move dir=(0.64,−0.77)` 与 fwdXZ 一致；相机 camMinusFly 1.05–1.30。
-  - 0 关闭：落地 y=1.1，flag=0，游戏正常。
-- 文件：源码 `il2cpp_freemove.cpp`（= v58，备份 `il2cpp_freemove.v58.cpp`、`il2cpp_freemove.v57.cpp`（弃用）、`il2cpp_freemove.v55.cpp`）。
-- 备注：多日日志无日期，同 `HH:MM:SS` 的旧会话行会混入当天过滤结果（如 tid 21328/13688 的旧 FLY rate 行），判断当天会话要按最后一个 `fly thread started` 行号之后的 tid 过滤。
-
-## 20. newdbg59（2026-12-31 23:00）：按住 Shift 自由移动加速到 30 m/s
-
-- 用户需求：自由移动时按住 Shift → 速度提升到 30 m/s；松开恢复之前速度（6 m/s）。
-- 改动（在 v58 源上，`il2cpp_freemove.cpp`）：
-  - `fly_thread` 每圈读取：`bool boost = ((GetAsyncKeyState(VK_LSHIFT) | GetAsyncKeyState(VK_RSHIFT)) & 0x8000) != 0; float fspd = boost ? 30.0f : 6.0f;`（左/右 Shift 都认）。
-  - 竖直：`if (down) flyY -= fspd * dt; else if (up) flyY += fspd * dt;`
-  - 水平：`flyX += dx * fspd * dt; flyZ += dz * fspd * dt;`
-  - 日志：`FLY mon` 行尾加 `boost=%d spd=%.0f`；`FLY move` 行尾加 `spd=%.0f`。
-  - 其余同 v58：sweep 向下强制命中、每 8 ms 钉三轴（flyX/flyY/flyZ）、fallingSpeed=GRAV_COMP(+1.333)、coyote=0.5、不写 tele/不碰相机/不写 blockGroundedMove、key0_edge、切人清缓存、Ctrl 优先于 Space。
-- 构建：`newdbg59.dll` 542013 B，MD5 `F39ED1421FCE80333F7C09548EEBB7E9`；部署到 游戏安装目录\dbghelp.dll，经启动器重启（pid 2736）。
-- 实测（23:02–23:03，雪地 pos≈(-1535.8,173.1,-1899.1)）：
-  - 0 开（pick me=1066c74a80 dist=4.12，start y=173.09）→ Shift+Space 1.0 s：flyY 173.09→203.45（boost=1 spd=30，约 30.4 m/s），camMinusFly 0.62–0.73；松开停 203.45。
-  - Space 单独 1.0 s：203.45→209.47（6.0 m/s，boost=0）。
-  - Shift+W 1.0 s：px/pz (−1535.7,−1899.4)→(−1521.1,−1923.3)（≈27.6 m），`FLY move ... spd=30` 方向与 fwdXZ (0.519,−0.855) 一致；松开即停。
-  - Shift+左Ctrl 0.8 s：209.47→185.26（≈30 m/s）；松开悬停 185.26 不动；按 0 关闭落地正常。
-- 文件：`il2cpp_freemove.cpp`（v59），备份 `il2cpp_freemove.v58.cpp`、`il2cpp_freemove.v59.cpp`。
-
----
-
-## 21. newdbg60（2026-12-31 23:07）：回 v42 线 + 三轴钉 + Shift 加速，修 v59 抖动/升降失效
-
-- **用户反馈**（m05130）：「为什么这一版自由移动之后画面会抖动，然后上升和下降直接失效？」
-- **v59 日志证据**：
-  - 悬停时每 ~0.3 s 出现 `FLY dip curY=200.3xx flyY=200.482 diff=0.15–0.21 up=0 down=0`，`FLY mon` 交替 `fs=-4.6~-5.5 dev=-0.13~-0.16 flk=0/16` → 游戏每帧把 y 拉低 0.15–0.2 m，与我们的写回互抢 → 画面抖动。
-  - W 自由移动时 `FLY xzdip ... diff=0.30–0.54` → 游戏自身着地/水平移动也在写 x/z。
-  - 23:05:00 起 `FLY vis camMinusFly` 从 2.3 掉到 -21 → -25.4（相机停在 179 不再跟 y）→ 观感上升下降失效。
-  - 原因：v58/v59 基于 v33 线「不写 teleportedThisFrame 标志」，游戏在部分位置判角色非着地后相机不跟竖直；且没有让游戏重同步 root。
-- **v60 改动**（基于 `il2cpp_freemove.v52.cpp` = v42 线 + GRAV_COMP + read_mode 默认 dir）：
-  1. `key0_edge()`：`GetAsyncKeyState('0'|VK_NUMPAD0) & 0x8000` + 自己的边沿锁存（沿用 v54 修法，避免低位被吃）。
-  2. 自己钉 X/Z：`flyX/flyZ/haveXZ`，WASD 改 `flyX += dx*fspd*dt; flyZ += dz*fspd*dt;`，每圈写回 `pos[0]=flyX; pos[1]=flyY; pos[2]=flyZ;`。
-  3. 保留 v42 线每圈写 `teleportedThisFrame`(0x3bd) 与 `softTeleportedThisFrame`(0x3be) = 1，让游戏把 root/视觉/相机重同步到 logicPos；保留 `GRAV_COMP`（fallingSpeed 写 +1.333）。
-  4. 沿用 v55：左/右 Ctrl 都算下降，下降优先于 Space；v59：Shift（L/R）= 30 m/s，否则 6 m/s。
-  5. 新增诊断 `FLY xzdip`（cur 与 fly 差 >0.30 m 时限频 300 ms 打）；`FLY mon` 行尾加 `px=%.2f pz=%.2f boost=%d spd=%.0f`；`FLY move` 加 `spd=%.0f`。
-- **构建**：`newdbg60.dll` 542635 B，MD5 `41164F49A36F105A1707EE0D440CE43B`（`g++ -std=c++17 -O2 -shared -static -o newdbg60.dll il2cpp_freemove.cpp sweep_tramp.S proxy_dbghelp.cpp -lwinmm -Wl,--kill-at`）；已部署为 `游戏安装目录\dbghelp.dll`（mode 文件已删，默认 dir）。
-- **实测**（23:09–23:10，雪地 pos≈(-1526,173,-1886)，pid 13488）：
-  - 0 开 → `FLY toggled -> 1`，`FLY start y=173.56`、`FLY start xz=-1526.15,-1886.00`；空格 2 s：flyY 173.56→185.16（6.0 m/s），camMinusFly 1.79→1.45→1.52→1.81 平滑跟随。
-  - 悬停 1.5 s：`curY==flyY`、`dev=0.000 flk=0/0`，相机 2.08 稳定。
-  - 左 Ctrl 2 s：185.16→173.15（≈6 m/s），camMinusFly 2.75→2.72→2.18。
-  - W+空格 1.5 s：y 173.2→182.2 且 xz 沿 fwdXZ (0.161,0.987) 前进，camMinusFly 1.28–1.94。
-  - Shift+空格 1 s：182.21→212.68（≈30.5 m/s，boost=1 spd=30），相机跟随（0.69–1.82）；松开后悬停 `dev=0.000 flk=0/0` 稳在 212.678。
-  - 低空测试：Ctrl 降到 175.13 悬停 1.5 s `dev=0.000 flk=0/0`，贴地 W 2.5 s xz 前进、y 恒 175.128、camMinusFly 2.00–2.08；全程无 `FLY dip`、无 `FLY xzdip`（除 Shift 加速时每圈 30*dt 的步进差 0.26）、无 FLY lag。
-- **热键**：`0` 开关；`空格` 上升、`左/右 Ctrl` 下降（同时按住时 Ctrl 优先）；`WASD` 水平（沿镜头朝向）；`Shift` 加速 30 m/s；松开悬停。
