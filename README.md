@@ -24,6 +24,7 @@
 - [7. 文档索引](#7-文档索引)
 - [8. 已知问题（摘要）](#8-已知问题摘要)
 - [9. 声明](#9-声明)
+- [10. 自行修改](#10-自行修改改速度--改按键--改参数)
 
 ---
 
@@ -58,6 +59,16 @@
 | 松开方向键 | 悬停（停在当前高度，不漂移） |
 
 热键在所有版本中保持一致（个别早期版本见 `VERSIONS.md` 各小节说明）。
+
+### 使用步骤
+
+1. **关闭游戏**：确认游戏进程已完全退出。
+2. **放入文件**：从 `releases/` 选一个 DLL（推荐 `newdbg60.dll`），复制到游戏安装目录，并改名为 `dbghelp.dll`。若目录里已有同名文件，先备份或直接覆盖。
+3. **启动游戏**：通过官方启动器正常启动，进入世界。
+4. **操作**：按 `0` 开启自由移动 → `空格` 上升、`左/右 Ctrl` 下降（同时按住时 Ctrl 优先）、`WASD` 水平移动（沿镜头方向）、`Shift` 加速到 30 m/s → 松开方向键悬停 → 再按 `0` 关闭并恢复重力。
+5. **还原**：删除游戏安装目录里的 `dbghelp.dll`（或换回备份的版本），即完全恢复原版。
+
+> 游戏安装目录本来没有 `dbghelp.dll`，删掉后加载器会回退到 `%SystemRoot%\System32\dbghelp.dll`。
 
 ---
 
@@ -191,3 +202,37 @@ g++ -std=c++17 -O2 -shared -static -o newdbgNN.dll `
 **本项目由 AI（DeepSeek）编写** —— 包括全部源码（`il2cpp_freemove.cpp`、`sweep_tramp.S`、`proxy_dbghelp.cpp`）、全部历史 DLL 构建、`VERSIONS.md` 等文档，全部由 AI 生成并在游戏内逐版实测。
 
 本项目仅供**本地学习与研究**（逆向工程、IL2CPP hook 技术、性能优化与调试方法）。使用本项目的风险由使用者自行承担。
+
+---
+
+## 10. 自行修改（改速度 / 改按键 / 改参数）
+
+所有可调参数都在 `src/il2cpp_freemove.cpp`（当前 = newdbg60）里；改完后按 [6. 构建](#6-构建) 的命令重新编译，再按上面的使用步骤部署即可。行号仅作参考，编辑时搜代码片段更稳。
+
+| 想改什么 | 位置（`src/il2cpp_freemove.cpp`） | 当前值 | 怎么改 |
+|---|---|---|---|
+| 普通速度（垂直 + 水平共用） | 第 606 行 `float fspd = boost ? 30.0f : 6.0f;` | 加速 30、普通 6（m/s） | 改 `30.0f` / `6.0f` 两个数字 |
+| 水平、垂直分别设速 | 同上 | 共用 `fspd` | 拆成 `hspd`（水平用 `flyX/flyZ` 两行）和 `vspd`（垂直用 `flyY` 两行） |
+| 加速键 | 第 605 行 `(GetAsyncKeyState(VK_LSHIFT) \| GetAsyncKeyState(VK_RSHIFT))` | 左/右 Shift | 换成其它 `VK_*`（如 `VK_MENU` = Alt） |
+| 上升键 | 第 603 行 `VK_SPACE` | 空格 | 换成其它 `VK_*` |
+| 下降键 | 第 604 行 `VK_LCONTROL \| VK_RCONTROL` | 左/右 Ctrl | 换成其它 `VK_*` |
+| 开关热键 | 第 455–458 行 `key0_edge()` 里的 `'0'` 与 `VK_NUMPAD0` | 主键盘 0 / 小键盘 0 | 换字符（如 `'X'`）或 `VK_*` |
+| 水平移动键 | 第 611–614 行 `'W'` `'S'` `'A'` `'D'` | WASD | 换成别的字符 |
+| 重力补偿 | 第 12 行 `#define GRAV_COMP 1.333f` | 1.333f | 一般不用改；改动会影响悬停是否抖动（它抵消游戏每帧重力冲量） |
+| 镜头朝向缓存 | 第 621 行 `fwdT - lastFwdT >= 80` | 80 ms | 调小更跟手、调大更省 |
+| 自由移动中向下探测距离 | `src/sweep_tramp.S` 第 65–66 行 `0x40400000`（= 3.0f） | 3.0 m | 改成别的 float 十六进制立即数 |
+| 「向下」判定阈值 | `src/sweep_tramp.S` 第 154–155 行 `.Lneg03: .float -0.3` | -0.3 | 一般不用改 |
+
+改完后的流程：
+
+```powershell
+# 1) 重新编译（输出名按版本号递增）
+g++ -std=c++17 -O2 -shared -static -o newdbg61.dll `
+    src/il2cpp_freemove.cpp src/sweep_tramp.S src/proxy_dbghelp.cpp `
+    -lwinmm -Wl,--kill-at
+
+# 2) 关闭游戏，部署并改名
+Copy-Item newdbg61.dll '<游戏安装目录>\dbghelp.dll' -Force
+```
+
+替换 `<游戏安装目录>` 为实际路径，然后经官方启动器启动游戏按 `0` 测试。`%TEMP%\endfield_noclip.log` 会记录 `FLY toggled` / `FLY mon` 等日志，便于确认改动生效。
