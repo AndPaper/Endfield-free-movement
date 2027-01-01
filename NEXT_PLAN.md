@@ -1,7 +1,5 @@
 # newdbg60 当前版本缺陷与后续改进计划
 
-> **本项目由 AI（DeepSeek）编写**：全部代码、构建产物与文档均由 AI 生成。
->
 > 本文件记录当前版本（newdbg60）已知的缺陷 / 不足，以及后续可以改进的方向。逐版本细节与踩坑见 [VERSIONS.md](VERSIONS.md)，完整限制清单见 [KNOWN_ISSUES.md](KNOWN_ISSUES.md)。
 
 ## 1. 当前版本（newdbg60）的缺陷

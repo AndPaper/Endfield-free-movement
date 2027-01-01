@@ -5,9 +5,7 @@
 ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey)
 ![game](https://img.shields.io/badge/%E7%BB%88%E6%9C%AB%E5%9C%B0-CN__WIN__REL__1.7.2%20%C2%B7%20IL2CPP-informational)
 ![lang](https://img.shields.io/badge/lang-C%2B%2B17%20%2F%20GASM-orange)
-![ai-written](https://img.shields.io/badge/written%20by-AI%20%28DeepSeek%29-purple)
 
-> **本项目由 AI（DeepSeek）编写**：全部代码、构建脚本与文档均由 AI 生成，并经真机实测验证。
 
 > 《明日方舟：终末地》PC 版的**自由移动**项目 —— 让角色在三维空间里自由移动：水平方向、垂直方向都可以自由移动，垂直方向没有高度限制、可以自由选择任意高度停留；移动过程中可无视障碍物。
 
@@ -201,9 +199,9 @@ g++ -std=c++17 -O2 -shared -static -o newdbgNN.dll `
 
 ## 9. 声明
 
-**本项目由 AI（DeepSeek）编写** —— 包括全部源码（`il2cpp_freemove.cpp`、`sweep_tramp.S`、`proxy_dbghelp.cpp`）、全部历史 DLL 构建、`VERSIONS.md` 等文档，全部由 AI 生成并在游戏内逐版实测。
-
 本项目仅供**本地学习与研究**（逆向工程、IL2CPP hook 技术、性能优化与调试方法）。使用本项目的风险由使用者自行承担。
+
+代码与文档在 AI（DeepSeek）协助下完成，并在游戏内逐版实测验证。
 
 ---
 
